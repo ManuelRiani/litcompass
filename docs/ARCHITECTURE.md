@@ -26,6 +26,7 @@ litcompass/            Python package (CLI: python -m litcompass)
   report.py            PageRank, Louvain threads, overview.md, exports
   study_plan.py        staged study path
   reading_list.py      by thread / by topic (personalized PageRank)
+  repo.py              the user's own repository: setup, create, connect, save, update
   fulltext.py          text of one open-access paper (read)
   seeds.py vocab.py check.py inspect_cmd.py progress.py status.py cli.py
 templates/project.yaml template of a new project
@@ -162,11 +163,28 @@ session, rewritten at every close). `litcompass journal` prints both and creates
 before this feature); `status` lists the open WIP items. The close procedure is the `litcompass-close` skill,
 triggered when the user says they want to close the chat.
 
+## 7c. A starting point, not a shared repository (`repo.py`)
+
+Each person turns their copy into the repository of their own research.
+
+- **Start**: the `SessionStart` hook (`.claude/settings.json` → `.claude/hooks/session_start.py`, standard library only)
+  tells the agent whether there is a project, what is missing and where the copy stands. At the first opening it also
+  supplies the first user message, so the conversation starts by itself where Claude Code supports it (VS Code
+  extension, SDK, cloud, `-p`); in the terminal it shows an invitation to type anything. "First run" in `AGENTS.md` says
+  the same for tools without hooks.
+- **Detaching**: `repo setup` renames the original to `upstream` and disables pushing to it.
+- **Why projects stay git-ignored** even in a personal repository: the files of the tool remain identical to the
+  original, so updates merge without conflicts, and nobody publishes a project by accident. `repo save` adds the files
+  with `git add -f`, except PDFs, full texts, GIFs and files over 95 MB, and refuses public repositories.
+- **Updates**: an ordinary merge of `upstream`. Copies made with "Use this template" or from a zip have no common history:
+  `setup` looks for the original version with the same files as the first commit and records it as an ancestor
+  (`merge -s ours`), without touching files. On a conflict the merge is undone and the files are named.
+- **Maintainer**: `git config litcompass.role maintainer` in the original's working copy turns all this off.
+
 ## 8. Running in the cloud (optional)
 
 `.github/workflows/expand.yml` runs `python -m litcompass run` and commits the results. It needs the project data to
-be committed: use it in a **private** fork/copy, remove `projects/*` from `.gitignore` for that project (or set
-`LITCOMPASS_HOME` to a tracked folder), then enable the schedule in the workflow file.
+be committed: use it in your own **private** repository, after `repo save`, then enable the schedule in the workflow file.
 
 ## 9. Known limits and ideas
 

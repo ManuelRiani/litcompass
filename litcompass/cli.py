@@ -6,7 +6,7 @@ import logging
 import sys
 
 from . import __version__
-from . import (check, fulltext, inspect_cmd, journal, progress, reading_list, render, report, rescore, run, seeds, status,
+from . import (check, fulltext, inspect_cmd, journal, progress, reading_list, render, repo, report, rescore, run, seeds, status,
                study_plan, threads, vocab)
 from .config import ConfigError, create, list_projects, active_slug, resolve, set_active
 from .sources import SourceError
@@ -62,6 +62,13 @@ def parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("projects", help="list projects")
     s.set_defaults(fn=_projects, needs_project=False)
+
+    s = sub.add_parser("repo", help="the user's own repository: setup, create, connect, save, update")
+    s.add_argument("action", nargs="?", choices=["status", "setup", "create", "connect", "save", "update"],
+                   default="status")
+    s.add_argument("value", nargs="?", help="name (create) or URL (connect)")
+    s.add_argument("-m", "--message", default="")
+    s.set_defaults(fn=repo.cmd, needs_project=False)
 
     s = sub.add_parser("seeds", help="search, add, list or remove seed papers")
     ss = s.add_subparsers(dest="seeds_cmd", required=True, metavar="action")

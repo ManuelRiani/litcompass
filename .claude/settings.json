@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "P=\"${CLAUDE_PROJECT_DIR}/.claude/hooks/session_start.py\"; python3 \"$P\" 2>/dev/null || python \"$P\" 2>/dev/null || py -3 \"$P\" 2>/dev/null || echo 'litcompass: Python was not found or the start script failed. Follow the First run section of AGENTS.md; if Python 3.10+ is missing, help the user install it from https://www.python.org/downloads/.'",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

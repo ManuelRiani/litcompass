@@ -6,6 +6,7 @@ __pycache__/
 *.tmp
 *.pdf
 *.PDF
+.claude/settings.local.json
 
 # Your projects stay private by default. To version one (e.g. in a private copy), add:  !projects/<slug>/
 projects/*

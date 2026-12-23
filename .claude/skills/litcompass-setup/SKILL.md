@@ -9,11 +9,13 @@ Goal: at the end the user has `projects/<slug>/project.yaml` with a clear brief,
 vocabulary that admits papers like the seeds, plus a pilot graph they have reviewed. Reply in the user's language.
 Follow the rules in `AGENTS.md` (nothing from memory, every DOI from a tool output or from the user).
 
-Before starting: `python -m litcompass projects`. If `pip install -r requirements.txt` was never run, run it.
+Before starting: `python -m litcompass projects`. If there are none, do "First run" in `AGENTS.md` first (welcome,
+requirements, `repo setup`): the user may be new to all this, so ask in plain words and keep commands to yourself.
 
 ## 1. Understand the project (short interview)
 
-Ask at most 5 questions, in one message, skipping what the user already said:
+Ask what follows, skipping what the user already said. A new user: one or two questions per message, as in a
+conversation. Someone who knows the tool: all in one message.
 1. What are you working on, concretely (object, method, application)? What decision or output is ahead?
 2. What do you want to be able to do after studying (design, thesis chapter, review, enter a new field)?
 3. What do you already master, what is new to you?
@@ -27,6 +29,15 @@ python -m litcompass init <slug> --title "<short title>" --description "<2-5 lin
 ```
 Then edit `projects/<slug>/project.yaml`: fill `project.description` (concrete: object, methods, constraints),
 `goals` (list) and `background` from the answers, and set `project.language` to the user's language (`en`, `it`). Show the user the brief in 3 lines and ask for corrections.
+
+Then offer to keep the work safe, if `python -m litcompass repo` says "only on this computer": a **private** repository
+on their own GitHub account, as a backup and to work from other computers. Explain it in one or two plain sentences.
+- Yes → agree the name (suggest the slug), then `python -m litcompass repo create <name>` and
+  `python -m litcompass repo save -m "Start the project"`. If `gh` is missing or not logged in, the message says what to
+  do; the alternative is that the user creates an empty private repository on https://github.com/new and gives you the
+  address: `repo connect <URL>`. Logging in is up to the user: never ask for passwords or tokens.
+- No, or no GitHub account → fine, everything works on this computer: `repo save` keeps the history here. Do not insist;
+  mention it once more when the graph is finished.
 
 ## 3. Seeds (verified, never from memory)
 
@@ -70,4 +81,5 @@ Then edit `projects/<slug>/project.yaml`: fill `project.description` (concrete: 
 
 Tell the user how to continue building (`python -m litcompass run` repeatedly, or the optional GitHub Action in
 `docs/ARCHITECTURE.md`) and that when `status` says *complete*, the `litcompass-study` skill produces the study plan.
+Save: `python -m litcompass repo save -m "Pilot graph"`.
 If the pilot graph already has more than ~100 papers, offer a first `study-plan` right away.

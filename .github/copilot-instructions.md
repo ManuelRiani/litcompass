@@ -8,6 +8,9 @@ Workflows are agent skills in `.claude/skills/` (`litcompass-setup`, `litcompass
 `litcompass-close`) and
 prompt files in `.github/prompts/` with the same names: type `/litcompass-setup` in Copilot Chat (agent mode).
 
+If there is no project yet (`python -m litcompass projects`), follow "First run" in AGENTS.md: welcome the user and lead
+the interview. Never push to the original litcompass repository: see "The user's own repository" there.
+
 At the start of a session read the project's `WIP.md` (`python -m litcompass journal`); when the user says they want
 to close the chat, run `litcompass-close` (diary entry + new WIP.md) before anything else.
 
