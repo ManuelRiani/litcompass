@@ -20,6 +20,9 @@ Select the project first: `python -m litcompass projects` (`use <slug>` or `-p <
 | runs ending with `incomplete:` | single papers skipped after source errors: run again (after 3 failed runs they are set aside for a week) |
 | runs ending with `error:` | read the message; network errors are retried next run; a suspended OpenAlex falls back to Crossref |
 
+`papers still to ask for citing preprints: N` is normal (Semantic Scholar limits keyless requests): the next runs, or the
+next `--refresh` if the graph is at the cap, ask again. Mention it only if N stays high after several runs.
+
 ## Continue building
 
 `python -m litcompass run --max-minutes 8` and repeat; each run resumes where the previous stopped and rewrites

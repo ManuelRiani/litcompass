@@ -65,8 +65,9 @@ def parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("seeds", help="search, add, list or remove seed papers")
     ss = s.add_subparsers(dest="seeds_cmd", required=True, metavar="action")
-    x = ss.add_parser("search", help="keyword search on Crossref")
+    x = ss.add_parser("search", help="keyword search on Crossref or arXiv")
     x.add_argument("query")
+    x.add_argument("--source", choices=["crossref", "arxiv"], default="crossref")
     x.add_argument("--rows", type=int, default=20)
     x.add_argument("--since", type=int)
     x.add_argument("--until", type=int)

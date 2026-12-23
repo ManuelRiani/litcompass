@@ -57,6 +57,7 @@ def cmd_mark(project: Project, args):
         if not doi:
             print(f"not a DOI: {raw}")
             continue
+        doi = st.resolve(doi)
         if args.status == "todo" and doi in rows and not args.note:
             del rows[doi]
             print(f"{doi}: cleared")

@@ -6,7 +6,7 @@ litcompass maps the literature around any project. This document records how it 
 
 | Principle | Consequence |
 |---|---|
-| Zero marginal cost | Only free, keyless sources. OpenAlex is used only for single lookups by DOI, which cost 0 in its usage-based pricing (Feb 2026); searches and filtered lists are metered and never called. If OpenAlex ever reports a cost for a lookup, the client stops using it for the run and falls back to Crossref. |
+| Zero marginal cost | Only free, keyless sources. OpenAlex is used only for single lookups by DOI or id, which cost 0 in its usage-based pricing (Feb 2026); searches and filtered lists are metered and never called. If OpenAlex ever reports a cost for a lookup, the client stops using it for the run and falls back to Crossref. |
 | Deterministic pipeline | No model in the code: the filter, ranking and clustering are reproducible and run anywhere (laptop, CI). Work that needs judgement (choosing seeds and terms, writing advice) is done by the user's agent, through skills. |
 | The model is not a source | Agents may only state papers and facts read from tool output. Seeds are verified by a lookup before being written. |
 | Local first, private by default | Projects live in `projects/` (git-ignored) or in `$LITCOMPASS_HOME`. |
@@ -18,7 +18,7 @@ litcompass maps the literature around any project. This document records how it 
 ```
 litcompass/            Python package (CLI: python -m litcompass)
   config.py            projects, active project, defaults
-  sources.py           OpenCitations, OpenAlex lookup, Crossref (metadata, references, search)
+  sources.py           OpenCitations, OpenAlex lookup, Crossref (metadata, references, search), arXiv preprints
   store.py             nodes/edges/runs on disk
   relevance.py         the filter
   run.py               expansion loop and refresh (maintenance)
@@ -65,6 +65,20 @@ AGENTS.md CLAUDE.md .github/copilot-instructions.md   agent instructions
    error. References are saved before asking for the citing papers, the heavier request.
 
 Node states: `core`, `candidate`, `rejected` (metadata kept for `rescore`), `unresolved` (no metadata).
+
+## 3b. arXiv preprints
+
+OpenCitations knows who cites a preprint through its DOI (`10.48550/arxiv.ID`) but has no references *of* preprints, and
+Crossref does not register them. Without more, preprints are dead ends and are never discovered as citing papers.
+
+- **References of a preprint**: `referenced_works` of OpenAlex, one free lookup per reference to turn ids into DOIs. Part
+  of the normal expansion. Compared with Semantic Scholar on a few papers (Dec 2026) it finds about as many.
+- **Preprints citing a paper**: Semantic Scholar, one request per paper whose citing papers are wanted. Keyless access is
+  shared and often refused (429), so it is an extra step (`preprints_on` on the node) that never blocks: after a refusal
+  the run does other work for 60 s, after 5 in a row it gives up until the next run.
+- **Preprint and published version**: OpenAlex answers a lookup by arXiv DOI with the published DOI, if there is one. The
+  preprint is then merged with it (`status: duplicate`, `same_as`), links included. `seeds add` does the same.
+- **Metadata**: OpenAlex, falling back to DataCite. **Seeds**: `seeds search --source arxiv`.
 
 ## 4. Relevance filter (`relevance.py`)
 
@@ -143,5 +157,5 @@ be committed: use it in a **private** fork/copy, remove `projects/*` from `.giti
 ## 9. Known limits and ideas
 
 - Coverage gaps: no-DOI documents, missing deposited references, OpenCitations update lag (months).
-- arXiv-only preprints are poorly covered; an arXiv/DataCite source could be added (free) in the future.
+- Preprints of other servers (SSRN, bioRxiv…) are covered only as far as Crossref and OpenCitations know them.
 - Thread numbering is not stable across runs; a persistent mapping by overlap would help long-lived projects.

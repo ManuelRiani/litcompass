@@ -4,6 +4,7 @@
 
 Loop, breadth-first by waves (wave = distance from the seeds):
   1. expand every admitted paper of the nearest wave (references + citing papers from OpenCitations)
+     then add the arXiv preprints citing them, unknown to OpenCitations (Semantic Scholar, best effort)
   2. screen every candidate it discovered (metadata + relevance filter), best connected first
   3. move to the next wave
 Stops when time is up, when the node cap (limits.max_core_nodes) is hit, or when nothing is left to screen or expand:
@@ -24,11 +25,13 @@ from datetime import datetime, timedelta, timezone
 
 from .config import Project, node_caps
 from .relevance import SKIP_TYPES, Relevance
-from .sources import Budget, Http, Sources, SourceError
+from .sources import Budget, Http, Sources, SourceError, arxiv_id
 from .store import Store, deferred
 
 log = logging.getLogger("litcompass")
 MAX_ERRORS_IN_A_ROW = 5   # consecutive papers failing: the source is down, stop
+PREPRINT_PAUSE = 60        # seconds without asking for preprints after a refusal (the rest of the run goes on)
+MAX_PREPRINT_ERRORS = 5    # refusals in a row: do without preprints until the next run
 
 
 def today() -> str:
@@ -53,6 +56,10 @@ class Runner:
         self.last_save = time.monotonic()
         self.failed: set[str] = set()   # papers skipped in this run because a source failed on them
         self.errors_in_a_row = 0
+        self.use_preprints = self.cfg["arxiv"]
+        self.preprint_errors = 0
+        self.preprint_resume = 0.0            # monotonic time
+        self.no_preprints: set[str] = set()   # papers for which the source failed in this run: asked last
 
     # ---------- source errors ----------
     def attempt(self, fn, doi: str) -> bool:
@@ -78,6 +85,12 @@ class Runner:
             self.failed.discard(doi)
 
     # ---------- seeds ----------
+    def reopen_preprints(self):
+        """Preprints expanded by versions that could not get their references: expand them again."""
+        for d, n in self.st.nodes.items():
+            if arxiv_id(d) and n.get("expanded") and not n.get("arxiv_refs"):
+                n["expanded"] = False
+
     def init_seeds(self):
         if not self.cfg["seeds"]:
             raise SourceError("no seeds in project.yaml: add some with `python -m litcompass seeds add DOI`")
@@ -87,6 +100,7 @@ class Runner:
             if n.get("status") != "core":
                 n.update(status="core", expanded=False)
                 self.st.count_core += 1
+            n.pop("same_as", None)
             n.update(seed=True, depth=0, note=s.get("note", ""))
             if not n.get("title"):
                 self.attempt(self.fetch_seed, doi)
@@ -106,8 +120,9 @@ class Runner:
     # ---------- wave scheduling ----------
     def next_step(self) -> tuple[str | None, list[str]]:
         """Breadth-first by waves. A wave is fully expanded, then all the candidates it discovered are screened
-        (best connected first), then the next wave is expanded. Returns ("expand"|"screen"|None, DOIs)."""
-        exp, cands = [], []
+        (best connected first), then the next wave is expanded.
+        Returns ("expand"|"preprints"|"screen"|None, DOIs)."""
+        exp, cands, pre = [], [], []
         for doi, n in self.st.nodes.items():
             s = n.get("status")
             if doi in self.failed or deferred(n):
@@ -115,14 +130,21 @@ class Runner:
             if s == "core" and not n.get("expanded"):
                 exp.append((n.get("depth", 0), not n.get("seed"), -self.st.core_links(doi),
                             -(n.get("cited_by") or 0), doi))
+            elif s == "core" and self.wants_preprints(n):
+                pre.append((doi in self.no_preprints, n.get("depth", 0), -(n.get("cited_by") or 0), doi))
             elif s == "candidate":
                 links = self.st.core_links(doi)
                 if links:
                     cands.append((n.get("depth", 99), -links, doi))
         d_exp = min(e[0] for e in exp) if exp else float("inf")
         d_cand = min(c[0] for c in cands) if cands else float("inf")
-        if cands and d_cand <= d_exp:
+        if time.monotonic() < self.preprint_resume and (cands or exp):
+            pre = []
+        d_pre = min(p[1] for p in pre) if pre else float("inf")
+        if cands and d_cand <= min(d_exp, d_pre):
             return "screen", [c[2] for c in sorted(c for c in cands if c[0] == d_cand)[:50]]
+        if pre and d_pre < d_exp:
+            return "preprints", [p[3] for p in sorted(p for p in pre if p[1] == d_pre)[:10]]
         if exp:
             return "expand", [e[4] for e in sorted(e for e in exp if e[0] == d_exp)[:10]]
         return None, []
@@ -136,6 +158,12 @@ class Runner:
         self.stats["screened"] += 1
         if n["status"] == "unresolved":
             return
+        published = n.pop("published_doi", None)
+        if published:
+            n = self.st.merge(doi, published)
+            if n["status"] == "core" or (n["status"] == "rejected"
+                                         and not self.rel.admissible(n, self.st.core_links(published))):
+                return
         self.decide(n)
 
     def decide(self, n: dict):
@@ -161,6 +189,9 @@ class Runner:
         d = self.st.nodes[doi].get("depth", 0)
         touched = set()
         for citing, cited in found:
+            citing, cited = self.st.resolve(citing), self.st.resolve(cited)
+            if citing == cited:
+                continue
             other = cited if citing == doi else citing
             if self.st.add_edge(citing, cited):
                 self.stats["new_edges"] += 1
@@ -187,10 +218,43 @@ class Runner:
         forward = self.wants_forward(n)
         cites = [(c, doi) for c in self.src.citations(doi)] if forward else []
         self._attach(doi, cites)
+        if arxiv_id(doi):
+            n["arxiv_refs"] = True
         n.update(expanded=True, expanded_on=today(), forward=forward, n_refs=len(refs), n_cites=len(cites))
         if forward:
             n["refreshed_on"] = today()
         self.stats["expanded"] += 1
+
+    # ---------- arXiv preprints ----------
+    def wants_preprints(self, n: dict) -> bool:
+        return bool(self.use_preprints and n.get("expanded") and not n.get("preprints_on")
+                    and self.wants_forward(n))
+
+    def preprints(self, doi: str, fresh: bool = False):
+        """Add the arXiv preprints citing a paper. An extra: a failure never blocks the run nor counts against the paper,
+        which is asked again after a pause, or by the next run."""
+        n = self.st.nodes[doi]
+        wait = self.preprint_resume - time.monotonic()
+        if wait > 0:
+            log.info("waiting %.0fs before asking Semantic Scholar again", wait)
+            time.sleep(min(wait, max(self.budget.deadline - time.monotonic(), 0)))   # nothing else left to do
+            if self.budget.expired():
+                return
+        try:
+            citing = self.src.preprint_citations(doi)
+        except SourceError as e:
+            self.no_preprints.add(doi)
+            self.preprint_errors += 1
+            self.preprint_resume = time.monotonic() + PREPRINT_PAUSE
+            log.info("preprints citing %s not available now: %s", doi, e)
+            if self.preprint_errors >= MAX_PREPRINT_ERRORS:
+                self.use_preprints = False
+                log.warning("Semantic Scholar is not answering: going on without the citing preprints, "
+                            "the next run asks again")
+            return
+        self.preprint_errors = 0
+        self._attach(doi, [(c, doi) for c in citing], fresh)
+        n["preprints_on"] = today()
 
     # ---------- maintenance ----------
     def refresh(self, k: int, min_age_days: int):
@@ -209,9 +273,16 @@ class Runner:
                 break
             self.attempt(self.refresh_one, doi)
             self.maybe_checkpoint()
+        # also the papers left behind by previous runs: at the node cap the main loop never gets to them
+        for doi in [d for d in sorted(pr, key=lambda d: -pr[d]) if self.wants_preprints(self.st.nodes[d])][:k]:
+            if self.budget.expired() or not self.use_preprints:
+                break
+            self.preprints(doi, fresh=True)
+            self.maybe_checkpoint()
 
     def refresh_one(self, doi: str):
         self._attach(doi, [(c, doi) for c in self.src.citations(doi)], fresh=True)
+        self.st.nodes[doi].pop("preprints_on", None)   # ask again for the preprints citing it
         self.st.nodes[doi]["refreshed_on"] = today()
         self.stats["refreshed"] += 1
 
@@ -243,6 +314,7 @@ class Runner:
     def run(self, refresh: int = 0, min_age_days: int = 30) -> str:
         reason = "saturated"   # nothing left to screen or expand: the filter has closed the frontier
         try:
+            self.reopen_preprints()
             self.init_seeds()
             if refresh:
                 self.refresh(refresh, min_age_days)
@@ -261,7 +333,11 @@ class Runner:
                         reason = f"incomplete: {n_failed} papers skipped after source errors, run again"
                     break
                 for doi in dois:
-                    self.step(action, doi)
+                    if action == "preprints":
+                        if self.use_preprints and (doi == dois[0] or time.monotonic() >= self.preprint_resume):
+                            self.preprints(doi)
+                    else:
+                        self.step(action, doi)
                     if self.budget.expired() or self.st.count_core >= self.max_core:
                         break
                 self.maybe_checkpoint()

@@ -14,9 +14,10 @@ Copilot**, say what you are working on, and the agent runs the setup interview, 
 relevance filter from real vocabulary, tunes it with you, and turns the plan into study advice.
 
 **Zero cost, no keys.** [OpenCitations](https://opencitations.net) for the citation graph,
-[OpenAlex](https://openalex.org) only for free single-paper lookups by DOI (metadata, abstract, open-access link),
-[Crossref](https://www.crossref.org) for fallback metadata and seed search. No LLM API calls in the code, no paid
-endpoints, no PDF downloads.
+[OpenAlex](https://openalex.org) only for free single-paper lookups (metadata, abstract, open-access link, references of
+preprints), [Crossref](https://www.crossref.org) for fallback metadata and seed search, [arXiv](https://arxiv.org),
+[Semantic Scholar](https://www.semanticscholar.org) and [DataCite](https://datacite.org) for arXiv preprints. No LLM API
+calls in the code, no paid endpoints, no PDF downloads.
 
 ## Quick start with an agent
 
@@ -125,19 +126,21 @@ clone). Set `LITCOMPASS_HOME` to keep projects elsewhere, e.g. in a private repo
 | `study/progress.csv` | what you read, with notes |
 
 Optional environment variables: `CONTACT_EMAIL` (added to the User-Agent and Crossref requests: polite and
-faster), `OPENCITATIONS_TOKEN` (free token, higher limits), `OPENALEX_API_KEY` (free key; lookups are free anyway).
+faster), `OPENCITATIONS_TOKEN` (free token, higher limits), `OPENALEX_API_KEY` (free key; lookups are free anyway),
+`SEMANTIC_SCHOLAR_API_KEY` (free key on request: fewer refusals when looking for preprints).
 
 An example project, with real seed papers and a first-draft filter, is in
 [`examples/urban-green-cooling/`](examples/urban-green-cooling/project.yaml).
 
 ## Limits
 
-- Coverage is that of OpenCitations and Crossref: papers without a DOI (many theses, some books, arXiv-only
-  preprints) and references not deposited by publishers are missed. OpenCitations lags a few months.
+- Coverage is that of OpenCitations and Crossref: papers without a DOI (many theses, some books) and references not deposited by publishers are missed. OpenCitations lags a few months.
+- arXiv preprints are covered (`arxiv: false` in `project.yaml` to do without). Which preprints cite a paper comes from
+  Semantic Scholar, which without a key sometimes refuses: those papers are asked again later, `status` counts them.
 - Abstracts are missing for part of the literature (publishers that do not deposit them): those papers are judged
   on title and links only.
 - The filter is lexical: it needs a few tuning rounds, which is what the agent workflow is for.
 
 ## License
 
-MIT. Data retrieved from OpenCitations, OpenAlex (CC0) and Crossref follows their terms.
+MIT. Data retrieved from OpenCitations, OpenAlex (CC0), Crossref, arXiv, Semantic Scholar and DataCite follows their terms.

@@ -23,6 +23,7 @@ def _short(n: dict, doi: str) -> str:
 def cmd_paper(project: Project, a):
     st = Store.load(project.data_dir)
     doi = normalize_doi(a.doi) or a.doi.lower()
+    doi = st.resolve(doi)
     n = st.nodes.get(doi)
     if not n:
         print(f"{doi} is not in this project's data")

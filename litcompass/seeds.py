@@ -1,11 +1,13 @@
 """Seed papers: find them, verify them, add them to project.yaml.
 
     python -m litcompass seeds search "urban green cooling" [--rows 20] [--since 2010] [--sort cited]
+    python -m litcompass seeds search "urban heat island" --source arxiv    preprints on arXiv
     python -m litcompass seeds add 10.1016/j.landurbplan.2010.05.006 [more DOIs...] [--note "why this seed"]
     python -m litcompass seeds list
     python -m litcompass seeds remove DOI
 
-Search uses Crossref (free, no key). Every DOI added is verified with a single metadata lookup, so a seed
+Search uses Crossref or arXiv (free, no key). `add` also takes arXiv ids and URLs (arXiv:2310.06825); a preprint that
+was later published is added under its published DOI. Every DOI added is verified with a single metadata lookup, so a seed
 can never be a DOI that does not exist. project.yaml is edited as text: your comments are kept.
 """
 from __future__ import annotations
@@ -61,20 +63,23 @@ def remove_from_yaml(text: str, doi: str) -> tuple[str, bool]:
 
 def cmd_search(a):
     src = Sources(Http())
-    res = src.search(a.query, rows=a.rows, since=a.since, until=a.until)
+    arxiv = a.source == "arxiv"
+    res = (src.search_arxiv if arxiv else src.search)(a.query, rows=a.rows, since=a.since, until=a.until)
     if a.sort == "cited":
         res.sort(key=lambda r: -(r.get("cited_by") or 0))
     if not res:
         print("no results")
         return
-    print(f"# Crossref results for: {a.query}\n")
+    print(f"# {'arXiv' if arxiv else 'Crossref'} results for: {a.query}\n")
+    if arxiv:
+        print("(arXiv does not provide citation counts: results are in order of relevance)\n")
     print("| # | DOI | year | cited by | type | first author | title | venue |")
     print("|---|---|---|---|---|---|---|---|")
     for i, r in enumerate(res, 1):
         au = r["authors"][0].split()[-1] if r["authors"] and r["authors"][0].split() else "?"
         t = (r["title"] or "").replace("|", "/")[:110]
         v = (r["venue"] or "").replace("|", "/")[:40]
-        print(f"| {i} | {r['doi']} | {r['year'] or ''} | {r['cited_by']} | {r['type'] or ''} | {au} | {t} | {v} |")
+        print(f"| {i} | {r['doi']} | {r['year'] or ''} | {'?' if r['cited_by'] is None else r['cited_by']} | {r['type'] or ''} | {au} | {t} | {v} |")
     print("\nAdd the right ones with: python -m litcompass seeds add DOI [DOI...] --note \"why\"")
 
 
@@ -95,8 +100,15 @@ def cmd_add(project: Project, a):
         if not a.no_verify:
             m = src.metadata(doi)
             if not m:
-                print(f"skip: DOI not found in OpenAlex or Crossref: {doi}")
+                print(f"skip: DOI not found in OpenAlex, Crossref or DataCite: {doi}")
                 continue
+            published = m.get("published_doi")
+            if published:
+                print(f"note: {doi} was published as {published}: using that DOI")
+                doi = published
+                if doi in have:
+                    print(f"skip: already a seed: {doi}")
+                    continue
             au = m["authors"][0].split()[-1] if m["authors"] and m["authors"][0].split() else "?"
             label = f"{au} {m.get('year') or ''}: {m.get('title') or ''}"[:140]
             note = note or label

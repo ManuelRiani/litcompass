@@ -27,6 +27,9 @@ limits:
   checkpoint_minutes: 5     # intermediate save
   forward_max_cited_by: 3000  # papers cited more than this (seeds excluded) are hubs: their citing papers are skipped
 
+# Also look for the arXiv preprints citing the relevant papers (Semantic Scholar, free): one more request per paper.
+arxiv: true
+
 # Relevance filter (deterministic, no LLM).
 # Score = sum of the weights of the terms found; a term in the title counts double.
 # Terms are case-insensitive Python regexes: '\bbaws?\b' matches "BAW" and "BAWs" but not "bawl".

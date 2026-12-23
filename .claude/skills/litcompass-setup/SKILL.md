@@ -33,7 +33,8 @@ Then edit `projects/<slug>/project.yaml`: fill `project.description` (concrete: 
 1. For each paper the user named: `python -m litcompass seeds search "<title or topic words>" --rows 5` to get its DOI.
 2. Derive 3–6 search queries from the brief (the object + the key phenomenon/method; one query for reviews:
    "review <topic>"). Run `python -m litcompass seeds search "<query>" --rows 15` (add `--sort cited` to see
-   classics, `--since <year>` for recent work).
+   classics, `--since <year>` for recent work). In fields that publish on arXiv (physics, computer science, AI, maths)
+   also run one or two with `--source arxiv`; quote phrases inside the query, all words must match.
 3. Build a shortlist of 5–12 candidates **only from the search outputs**: a recent review, 1–2 classics,
    the 2–5 papers closest to the project. Present it as a table (DOI, year, first author, title, why) and let the
    user pick. Hubs cited thousands of times are fine as seeds, but say that they pull in many citing papers (only
