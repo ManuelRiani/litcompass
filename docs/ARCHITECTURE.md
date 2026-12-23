@@ -26,6 +26,7 @@ litcompass/            Python package (CLI: python -m litcompass)
   report.py            PageRank, Louvain threads, overview.md, exports
   study_plan.py        staged study path
   reading_list.py      by thread / by topic (personalized PageRank)
+  research.py          a new research in a folder of its own (new)
   repo.py              the user's own repository: setup, create, connect, save, update
   fulltext.py          text of one open-access paper (read)
   seeds.py vocab.py check.py inspect_cmd.py progress.py status.py cli.py
@@ -163,14 +164,25 @@ session, rewritten at every close). `litcompass journal` prints both and creates
 before this feature); `status` lists the open WIP items. The close procedure is the `litcompass-close` skill,
 triggered when the user says they want to close the chat.
 
-## 7c. A starting point, not a shared repository (`repo.py`)
+## 7c. A starting point, not a shared repository (`research.py`, `repo.py`)
 
-Each person turns their copy into the repository of their own research.
+The downloaded folder is reusable: it holds no project, and each research gets a folder of its own, named after its
+topic, and from there its own private repository.
+
+- **Two kinds of folder, no marker**: a folder with no project is a starting point, one with a project is a research.
+  Nothing to configure, and it stays true when a research is cloned on another computer.
+- **The name comes first**: the agent talks about the topic and proposes names before anything is created, because a
+  folder cannot be renamed comfortably while a session is open in it, and Claude Code ties chats to the path.
+- **`new`** clones the published version (so a research starts up to date even from an old download), next to the starting
+  point, detaches it and creates the project with the brief. The clone never comes from the folder in use, which may
+  hold other projects. Without network the tool's own files are copied, from a fixed list (`TOOL`).
+- **Hand over**: the brief travels in `project.yaml`; the hook in the new folder sees a brief without seeds and tells the
+  agent to go on from there.
 
 - **Start**: the `SessionStart` hook (`.claude/settings.json` → `.claude/hooks/session_start.py`, standard library only)
-  tells the agent whether there is a project, what is missing and where the copy stands. At the first opening it also
-  supplies the first user message, so the conversation starts by itself where Claude Code supports it (VS Code
-  extension, SDK, cloud, `-p`); in the terminal it shows an invitation to type anything. "First run" in `AGENTS.md` says
+  tells the agent which kind of folder this is, which researches exist next to it and what is missing. In a starting
+  point and in a research just created it also supplies the first user message, so the conversation starts by itself where Claude Code supports it (VS Code
+  extension, SDK, cloud, `-p`); in the terminal it shows an invitation to type anything. "Starting point" in `AGENTS.md` says
   the same for tools without hooks.
 - **Detaching**: `repo setup` renames the original to `upstream` and disables pushing to it.
 - **Why projects stay git-ignored** even in a personal repository: the files of the tool remain identical to the
@@ -179,7 +191,8 @@ Each person turns their copy into the repository of their own research.
 - **Updates**: an ordinary merge of `upstream`. Copies made with "Use this template" or from a zip have no common history:
   `setup` looks for the original version with the same files as the first commit and records it as an ancestor
   (`merge -s ours`), without touching files. On a conflict the merge is undone and the files are named.
-- **Maintainer**: `git config litcompass.role maintainer` in the original's working copy turns all this off.
+- **Maintainer**: `git config litcompass.role maintainer` in the original's working copy turns off `repo` and the
+  automatic conversation; `new` works, so the maintainer's copy is a starting point too.
 
 ## 8. Running in the cloud (optional)
 

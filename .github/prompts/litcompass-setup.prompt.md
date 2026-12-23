@@ -1,5 +1,5 @@
 ---
-description: "Start a new litcompass project: interview, brief, verified seeds, vocabulary, pilot run"
+description: "Start a new research: topic, name, its own folder; there, interview, seeds, vocabulary, pilot run"
 agent: agent
 ---
 Follow the procedure in [litcompass-setup](../../.claude/skills/litcompass-setup/SKILL.md) step by step, together with

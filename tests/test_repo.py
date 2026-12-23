@@ -155,11 +155,11 @@ def test_session_hook(tmp_path):
         assert r.returncode == 0, r.stderr
         return json.loads(r.stdout)
     out = hook()
-    assert "FIRST RUN" in out["hookSpecificOutput"]["additionalContext"]
+    assert "STARTING POINT" in out["hookSpecificOutput"]["additionalContext"]
     assert out["hookSpecificOutput"]["initialUserMessage"] and out["systemMessage"]
     assert "initialUserMessage" not in hook("clear")["hookSpecificOutput"]
     (tmp_path / "projects" / "demo").mkdir(parents=True)
-    (tmp_path / "projects" / "demo" / "project.yaml").write_text("x: 1\n")
+    (tmp_path / "projects" / "demo" / "project.yaml").write_text("seeds:\n  - doi: x\n")
     out = hook()
     assert "Projects: demo" in out["hookSpecificOutput"]["additionalContext"] and "systemMessage" not in out
     json.load(open(os.path.join(REAL, ".claude", "settings.json")))
