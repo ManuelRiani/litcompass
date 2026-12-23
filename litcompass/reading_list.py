@@ -33,6 +33,7 @@ def by_thread(project: Project, a) -> str:
     rows = load_table(project)
     if not rows:
         return "empty graph: run `python -m litcompass run` first"
+    per_thread = a.n or 5
     prog = progress.load(project)
     skip = progress.done(project)
     rx = re.compile(a.match, re.I) if a.match else None
@@ -47,9 +48,9 @@ def by_thread(project: Project, a) -> str:
         if rx and not rx.search(" ".join([r["title"], r.get("cluster_label", ""), r["openalex_topic"]])):
             continue
         by[int(r["cluster"])].append(r)
-    out = [f"# Reading list — {project.title} ({sum(min(len(v), a.n) for v in by.values())} papers)", ""]
+    out = [f"# Reading list — {project.title} ({sum(min(len(v), per_thread) for v in by.values())} papers)", ""]
     for k in sorted(by, key=lambda k: -max(float(r["pagerank"]) for r in by[k])):
-        items = sorted(by[k], key=lambda r: -float(r["pagerank"]))[:a.n]
+        items = sorted(by[k], key=lambda r: -float(r["pagerank"]))[:per_thread]
         out += [f"## Thread {k}: {items[0].get('cluster_label') or '—'}" if k else "## Not yet grouped", ""]
         for r in items:
             au = r["authors"].split(";")[0].strip().split()[-1] if r["authors"].strip() else "?"
@@ -88,7 +89,7 @@ def by_topic(project: Project, a) -> str:
               if d not in skip and (a.include_seeds or not st.nodes[d].get("seed"))
               and (not a.since or (st.nodes[d].get("year") or 0) >= a.since)
               and (not a.only_matching or d in hits)]
-    n = a.n if a.n != 5 else 15
+    n = a.n or 15
     indeg = dict(G.in_degree())
     out = [f"# Reading list for /{a.topic}/ — {project.title}", "",
            f"{len(hits)} graph papers match the topic; ranked by personalized PageRank. "

@@ -131,7 +131,7 @@ def parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=status.cmd)
 
     s = sub.add_parser("reading-list", help="what to read next, by thread or by topic")
-    s.add_argument("--n", type=int, default=5)
+    s.add_argument("--n", type=int, help="papers per thread (default 5), or in total with --topic (default 15)")
     s.add_argument("--match", default="")
     s.add_argument("--cluster", type=int)
     s.add_argument("--since", type=int, default=0)

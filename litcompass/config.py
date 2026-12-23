@@ -14,6 +14,7 @@ The active project is chosen, in order, by: --project, $LITCOMPASS_PROJECT, proj
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -27,6 +28,7 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9\-_]{0,63}$")
 DEFAULT_LIMITS = {
     "max_minutes": 30,
     "max_core_nodes": 3000,
+    "refresh_margin": 0.1,
     "checkpoint_minutes": 5,
     "forward_max_cited_by": 3000,
 }
@@ -48,6 +50,12 @@ def _warn_obsolete(slug: str, limits: dict):
         import sys
         print(f"note: limits.max_depth in {slug}/project.yaml is no longer used (the graph grows until "
               "max_core_nodes or saturation): you can delete that line", file=sys.stderr)
+
+
+def node_caps(cfg: dict) -> tuple[int, int]:
+    """(size of the graph, size including the extra room reserved to the new papers found by `run --refresh`)"""
+    cap = int(cfg["limits"]["max_core_nodes"])
+    return cap, cap + math.ceil(cap * max(float(cfg["limits"]["refresh_margin"]), 0))
 
 
 def projects_home() -> str:

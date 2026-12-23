@@ -8,10 +8,13 @@ Loop, breadth-first by waves (wave = distance from the seeds):
   3. move to the next wave
 Stops when time is up, when the node cap (limits.max_core_nodes) is hit, or when nothing is left to screen or expand:
 "saturated", the relevance filter has closed the frontier. There is no depth limit: the size is set by the cap, the
-relevance by the filter. When the graph is finished (saturated or at the cap) the 3D animation is rendered.
+relevance by the filter. A paper on which the sources fail is skipped and tried again by the next runs; the run stops
+with an error only when several papers in a row fail (source down). When the graph is finished (saturated or at the
+cap) the 3D animation is rendered.
 
 --refresh K: before the loop, re-download the citing papers of the K most central graph papers whose last
 refresh is older than --min-age-days. This is the maintenance mode: once the graph is complete it catches new work.
+The new papers are screened and expanded first, and may exceed the node cap by limits.refresh_margin (10%).
 """
 from __future__ import annotations
 
@@ -19,12 +22,13 @@ import logging
 import time
 from datetime import datetime, timedelta, timezone
 
-from .config import Project
+from .config import Project, node_caps
 from .relevance import SKIP_TYPES, Relevance
 from .sources import Budget, Http, Sources, SourceError
-from .store import Store
+from .store import Store, deferred
 
 log = logging.getLogger("litcompass")
+MAX_ERRORS_IN_A_ROW = 5   # consecutive papers failing: the source is down, stop
 
 
 def today() -> str:
@@ -36,7 +40,7 @@ class Runner:
         self.project = project
         self.cfg = project.load_config()
         lim = self.cfg["limits"]
-        self.max_core = int(lim["max_core_nodes"])
+        self.max_core, self.max_fresh = node_caps(self.cfg)
         self.ckpt = float(lim["checkpoint_minutes"])
         self.forward_max = int(lim["forward_max_cited_by"])
         self.budget = Budget(max_minutes if max_minutes is not None else float(lim["max_minutes"]))
@@ -47,6 +51,31 @@ class Runner:
         self.st = Store.load(project.data_dir)
         self.stats = {"screened": 0, "admitted": 0, "rejected": 0, "expanded": 0, "refreshed": 0, "new_edges": 0}
         self.last_save = time.monotonic()
+        self.failed: set[str] = set()   # papers skipped in this run because a source failed on them
+        self.errors_in_a_row = 0
+
+    # ---------- source errors ----------
+    def attempt(self, fn, doi: str) -> bool:
+        """fn(doi), surviving a source error on this single paper. Raises when too many papers fail in a row."""
+        try:
+            fn(doi)
+        except SourceError as e:
+            log.warning("skipped %s: %s", doi, e)
+            self.errors_in_a_row += 1
+            if self.errors_in_a_row >= MAX_ERRORS_IN_A_ROW:
+                raise SourceError(f"{self.errors_in_a_row} papers in a row failed, source down? Last: {e}") from e
+            return False
+        self.errors_in_a_row = 0
+        return True
+
+    def step(self, action: str, doi: str):
+        """Screen or expand one paper, keeping count of its failures across runs."""
+        n = self.st.nodes[doi]
+        n["errors"], n["error_on"] = n.get("errors", 0) + 1, today()   # stays if the attempt fails, even if it raises
+        self.failed.add(doi)
+        if self.attempt(self.screen if action == "screen" else self.expand, doi):
+            del n["errors"], n["error_on"]
+            self.failed.discard(doi)
 
     # ---------- seeds ----------
     def init_seeds(self):
@@ -60,8 +89,11 @@ class Runner:
                 self.st.count_core += 1
             n.update(seed=True, depth=0, note=s.get("note", ""))
             if not n.get("title"):
-                if not self.fetch_meta(n):
-                    log.warning("seed %s: no metadata found (check the DOI)", doi)
+                self.attempt(self.fetch_seed, doi)
+
+    def fetch_seed(self, doi: str):
+        if not self.fetch_meta(self.st.nodes[doi]):
+            log.warning("seed %s: no metadata found (check the DOI)", doi)
 
     def fetch_meta(self, n: dict) -> bool:
         m = self.src.metadata(n["doi"])
@@ -78,6 +110,8 @@ class Runner:
         exp, cands = [], []
         for doi, n in self.st.nodes.items():
             s = n.get("status")
+            if doi in self.failed or deferred(n):
+                continue
             if s == "core" and not n.get("expanded"):
                 exp.append((n.get("depth", 0), not n.get("seed"), -self.st.core_links(doi),
                             -(n.get("cited_by") or 0), doi))
@@ -95,17 +129,18 @@ class Runner:
 
     def screen(self, doi: str):
         n = self.st.nodes[doi]
-        self.stats["screened"] += 1
         if n.get("meta_src"):          # metadata already known (e.g. held back by the node cap)
             self.rel.rescore_node(n)
         elif not self.fetch_meta(n):
             n["status"] = "unresolved"
+        self.stats["screened"] += 1
+        if n["status"] == "unresolved":
             return
         self.decide(n)
 
     def decide(self, n: dict):
         if self.rel.admissible(n, self.st.core_links(n["doi"])):
-            if self.st.count_core >= self.max_core:
+            if self.st.count_core >= (self.max_fresh if n.get("fresh") else self.max_core):
                 n["status"] = "candidate"   # admissible but over the cap: stays pending until the cap is raised
                 return
             n.update(status="core", expanded=False, admitted=today(),
@@ -122,7 +157,7 @@ class Runner:
         return bool(n.get("seed") or (n.get("score", 0) >= self.cfg["relevance"]["admit_score_linked"]
                                       and (n.get("cited_by") or 0) <= self.forward_max))
 
-    def _attach(self, doi: str, found: list[tuple[str, str]]):
+    def _attach(self, doi: str, found: list[tuple[str, str]], fresh: bool = False):
         d = self.st.nodes[doi].get("depth", 0)
         touched = set()
         for citing, cited in found:
@@ -132,6 +167,8 @@ class Runner:
             o = self.st.nodes.get(other)
             if o is None:
                 self.st.nodes[other] = {"doi": other, "status": "candidate", "depth": d + 1, "added": today()}
+                if fresh:
+                    self.st.nodes[other]["fresh"] = True   # found by a refresh: may use the margin over the cap
             else:
                 if o.get("status") in ("candidate", "rejected"):
                     o["depth"] = min(o.get("depth", 99), d + 1)
@@ -145,14 +182,12 @@ class Runner:
 
     def expand(self, doi: str):
         n = self.st.nodes[doi]
-        found = [(doi, r) for r in self.src.references(doi)]
+        refs = [(doi, r) for r in self.src.references(doi)]
+        self._attach(doi, refs)        # kept even if the citing papers (heavier request) fail
         forward = self.wants_forward(n)
-        if forward:
-            found += [(c, doi) for c in self.src.citations(doi)]
-        n["forward"] = forward
-        self._attach(doi, found)
-        n.update(expanded=True, expanded_on=today(), n_refs=sum(1 for c, _ in found if c == doi),
-                 n_cites=sum(1 for c, _ in found if c != doi))
+        cites = [(c, doi) for c in self.src.citations(doi)] if forward else []
+        self._attach(doi, cites)
+        n.update(expanded=True, expanded_on=today(), forward=forward, n_refs=len(refs), n_cites=len(cites))
         if forward:
             n["refreshed_on"] = today()
         self.stats["expanded"] += 1
@@ -172,9 +207,29 @@ class Runner:
         for doi in todo:
             if self.budget.expired():
                 break
-            self._attach(doi, [(c, doi) for c in self.src.citations(doi)])
-            self.st.nodes[doi]["refreshed_on"] = today()
-            self.stats["refreshed"] += 1
+            self.attempt(self.refresh_one, doi)
+            self.maybe_checkpoint()
+
+    def refresh_one(self, doi: str):
+        self._attach(doi, [(c, doi) for c in self.src.citations(doi)], fresh=True)
+        self.st.nodes[doi]["refreshed_on"] = today()
+        self.stats["refreshed"] += 1
+
+    def add_fresh(self):
+        """Screen the papers found by a refresh, best connected first, and expand the admitted ones. They come before
+        the normal waves and may exceed the node cap by the margin: otherwise a full graph would never get new work."""
+        todo = [d for d, n in self.st.nodes.items() if n.get("fresh") and not deferred(n)
+                and (n.get("status") == "candidate" or (n.get("status") == "core" and not n.get("expanded")))]
+        for doi in sorted(todo, key=lambda d: (-self.st.core_links(d), d)):
+            for action, status in (("screen", "candidate"), ("expand", "core")):
+                if self.budget.expired():
+                    return
+                n = self.st.nodes[doi]
+                if doi in self.failed or n.get("status") != status:
+                    continue
+                if status == "candidate" and self.st.count_core >= self.max_fresh:
+                    continue
+                self.step(action, doi)
             self.maybe_checkpoint()
 
     # ---------- loop ----------
@@ -191,6 +246,7 @@ class Runner:
             self.init_seeds()
             if refresh:
                 self.refresh(refresh, min_age_days)
+                self.add_fresh()
             while True:
                 if self.budget.expired():
                     reason = "time"
@@ -200,12 +256,12 @@ class Runner:
                     break
                 action, dois = self.next_step()
                 if action is None:
+                    n_failed = sum(1 for d in self.failed if not deferred(self.st.nodes[d]))
+                    if n_failed:
+                        reason = f"incomplete: {n_failed} papers skipped after source errors, run again"
                     break
                 for doi in dois:
-                    if action == "screen":
-                        self.screen(doi)
-                    else:
-                        self.expand(doi)
+                    self.step(action, doi)
                     if self.budget.expired() or self.st.count_core >= self.max_core:
                         break
                 self.maybe_checkpoint()

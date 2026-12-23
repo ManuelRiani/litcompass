@@ -12,6 +12,16 @@ import csv
 import json
 import os
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+
+MAX_ERRORS = 3         # after this many failed runs a paper is set aside...
+RETRY_AFTER_DAYS = 7   # ...and tried again only after this many days
+
+
+def deferred(n: dict) -> bool:
+    """The sources keep failing on this paper: skip it for a while, so that the graph can be finished."""
+    limit = (datetime.now(timezone.utc) - timedelta(days=RETRY_AFTER_DAYS)).strftime("%Y-%m-%d")
+    return n.get("errors", 0) >= MAX_ERRORS and n.get("error_on", "") > limit
 
 
 class Store:

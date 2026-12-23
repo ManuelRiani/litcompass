@@ -47,15 +47,22 @@ AGENTS.md CLAUDE.md .github/copilot-instructions.md   agent instructions
 3. Stop conditions: `max_core_nodes` (the size of the graph) or **saturation** (no candidate passes the filter, the
    frontier closes by itself). Because waves are processed in order, a graph
    cut by the cap contains the nearest papers, and in the last wave the best connected ones. Admissible papers found
-   after the cap stay `candidate`: raising the cap resumes from them.
+   after the cap stay `candidate`: raising the cap resumes from them (`rescore` treats them the same way, and gives
+   precedence to the papers already in the graph).
 4. Why no depth limit (removed in 0.2): citation distance is not topical distance. A narrow topic can be exhausted at
    distance 2 while relevant work sits at 3; a broad topic explodes at 2 (×8 per wave has been observed).
    Relevance is the filter's job; size is the cap's. The depth is still tracked, as a drift indicator: `status`
    prints admitted/screened per wave and warns when the rate jumps up (drift) or falls under 2% (saturation).
 5. Checkpoint every `checkpoint_minutes`; every run is logged in `runs.csv` and resumes from the saved state.
 6. **Refresh** (`--refresh K`): re-downloads the citing papers of the K most central papers whose last refresh is
-   older than `--min-age-days`; new papers go through the normal filter and expansion. This is the maintenance mode
-   once the graph is complete.
+   older than `--min-age-days`; new papers (flag `fresh`) go through the same filter and are expanded, before the normal waves. This is the maintenance
+   mode once the graph is complete, and complete often means at the cap: fresh papers may therefore exceed
+   `max_core_nodes` by `limits.refresh_margin` (10%), a bounded total, not 10% per refresh. When the margin is used up,
+   `status` says so.
+7. **Source errors** on a single paper (HTTP 400, repeated timeouts) do not stop the run: the paper is skipped and
+   tried again by the next runs (`errors`, `error_on` on the node); after 3 failed runs it is set aside for 7 days, so
+   the graph can still be finished. 5 papers failing in a row mean that the source is down: the run stops with an
+   error. References are saved before asking for the citing papers, the heavier request.
 
 Node states: `core`, `candidate`, `rejected` (metadata kept for `rescore`), `unresolved` (no metadata).
 
