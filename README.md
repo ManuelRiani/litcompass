@@ -21,31 +21,43 @@ calls in the code, no paid endpoints. Full texts are read one at a time, only fr
 
 ## Start here
 
-This repository is a **starting point**: take a copy, open it with an AI agent, and it becomes the private home of your
-own research. Nothing you do goes back to this repository.
+This repository is a **starting point** that you keep and use again: each time you want to explore a topic, you talk
+about it here and get a **new folder, named after that research**, where the work goes on. Nothing you do goes back to
+this repository.
 
-1. **Get a copy.** Any of these works:
-   - *Code → Download ZIP* on this page, then extract it. No GitHub account needed;
-   - *Use this template → Create a new repository* (choose **Private**), then clone it;
-   - `git clone https://github.com/ManuelRiani/litcompass my-research`
-2. **Open the folder** with one of these:
+1. **Download it once**: *Code → Download ZIP* on this page, then extract it where you keep your work (no GitHub account
+   needed), or `git clone https://github.com/ManuelRiani/litcompass`.
+2. **Open the litcompass folder** with one of these:
 
    | Tool | How the conversation starts |
    |---|---|
    | Claude Code in VS Code | open a new conversation: Claude speaks first |
-   | Claude Code in the terminal | run `claude` in the folder, accept to trust it, type anything (even "hi") |
+   | Claude Code in the app or in the terminal | open the folder, accept to trust it, type anything (even "hi") |
    | GitHub Copilot (VS Code, agent mode) | Copilot Chat → Agent → `/litcompass-setup` |
    | Other agents | ask them to follow `AGENTS.md` |
 
-3. **Answer the questions.** The agent explains what it does, installs what is missing, interviews you about your project,
-   finds the starting papers and lets you choose, then builds the map. You do not need to type commands.
+3. **Say what you want to research.** After a couple of questions the agent proposes some names, you choose, and it creates
+   the folder next to this one.
+4. **Open the new folder** in the same way as in step 2 (in the app or in VS Code: a new session on that folder; in the
+   terminal: `cd` there, then `claude`). The first chat ends here: each research has its own folder, its own chats and its
+   own memory. The agent tells you the path and how to do it. There it already knows the topic: it completes the interview, finds the starting papers
+   and lets you choose, then builds the map. You do not need to type commands.
+5. **Another topic, months later?** Open the litcompass folder again and ask for a new research.
+
+```
+AI_Systems/
+  litcompass/                   the starting point: always clean, always reusable
+  urban-green-cooling/          a research
+  perovskite-stability/         another research
+```
 
 You need [Python 3.10+](https://www.python.org/downloads/) and, to save your work, [git](https://git-scm.com/downloads).
 
-**Your own repository.** The agent detaches your copy from this one and, if you want, creates a **private** repository on
-your GitHub account (with the [GitHub CLI](https://cli.github.com), or in one you create). Your projects are saved there
+**Your own repositories.** Each research folder is detached from this repository and, if you want, gets a **private** one on
+your GitHub account (with the [GitHub CLI](https://cli.github.com), or in one you create). The research is saved there
 at the end of each session, without PDFs and full texts. Without GitHub everything stays on your computer.
-**Updates:** ask "update litcompass": the tool is updated, your research is not touched.
+**Updates:** new researches start from the latest version. In an existing one ask "update litcompass": the tool is updated,
+your research is not touched.
 
 ## What the agent can do
 
@@ -54,7 +66,7 @@ Claude Code and Copilot) and as VS Code prompt files in `.github/prompts/`:
 
 | Skill | What it does |
 |---|---|
-| `/litcompass-setup` | Interview → project brief → verified seeds → relevance vocabulary → pilot run → first tuning |
+| `/litcompass-setup` | New research: topic → name → its own folder; there, interview → project brief → verified seeds → relevance vocabulary → pilot run → first tuning |
 | `/litcompass-build` | Continue building, status, filter tuning with samples, caps, monthly refresh |
 | `/litcompass-study` | Study plan tailored to your goals and background, reading lists, Q&A with DOIs, progress |
 | `/litcompass-close` | End of session: appends to the project's `DIARY.md`, rewrites `WIP.md` for the next chat |
@@ -75,7 +87,8 @@ a company package mirror, use its index as usual). HTTPS proxies are supported t
 ## Quick start without an agent
 
 ```bash
-python -m litcompass init my-topic --title "My topic"
+python -m litcompass new my-topic --title "My topic"            # creates ../my-topic
+cd ../my-topic
 python -m litcompass seeds search "your topic keywords" --sort cited
 python -m litcompass seeds add 10.xxxx/yyyy 10.xxxx/zzzz      # verified before being written
 # edit projects/my-topic/project.yaml: description and relevance.terms (see the comments in the file)

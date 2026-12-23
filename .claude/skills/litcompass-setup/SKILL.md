@@ -9,8 +9,13 @@ Goal: at the end the user has `projects/<slug>/project.yaml` with a clear brief,
 vocabulary that admits papers like the seeds, plus a pilot graph they have reviewed. Reply in the user's language.
 Follow the rules in `AGENTS.md` (nothing from memory, every DOI from a tool output or from the user).
 
-Before starting: `python -m litcompass projects`. If there are none, do "First run" in `AGENTS.md` first (welcome,
-requirements, `repo setup`): the user may be new to all this, so ask in plain words and keep commands to yourself.
+Before starting: `python -m litcompass projects`.
+- None → this folder is a **starting point**: follow "Starting point" in `AGENTS.md` (topic, name, `new`, hand over) and
+  stop there. This skill goes on in the new folder.
+- One with a brief and no seeds → a research just created: go on from here, skipping what `project.yaml` already says.
+- One already built, and the user wants a **new topic** → "Starting point" in `AGENTS.md` from step 2: a new folder.
+
+The user may be new to all this: ask in plain words and keep commands to yourself.
 
 ## 1. Understand the project (short interview)
 
@@ -22,17 +27,14 @@ conversation. Someone who knows the tool: all in one message.
 4. What is explicitly **out** of scope (neighbouring applications, materials, methods)?
 5. Papers, authors, groups, books or reviews you already know are central? (titles or DOIs are fine)
 
-## 2. Create the project
+## 2. Complete the brief
 
-```bash
-python -m litcompass init <slug> --title "<short title>" --description "<2-5 line brief>"
-```
-Then edit `projects/<slug>/project.yaml`: fill `project.description` (concrete: object, methods, constraints),
+The project was created by `new`, with the name of the folder. Edit `projects/<slug>/project.yaml`: fill `project.description` (concrete: object, methods, constraints),
 `goals` (list) and `background` from the answers, and set `project.language` to the user's language (`en`, `it`). Show the user the brief in 3 lines and ask for corrections.
 
 Then offer to keep the work safe, if `python -m litcompass repo` says "only on this computer": a **private** repository
 on their own GitHub account, as a backup and to work from other computers. Explain it in one or two plain sentences.
-- Yes → agree the name (suggest the slug), then `python -m litcompass repo create <name>` and
+- Yes → agree the name (suggest the name of the folder), then `python -m litcompass repo create <name>` and
   `python -m litcompass repo save -m "Start the project"`. If `gh` is missing or not logged in, the message says what to
   do; the alternative is that the user creates an empty private repository on https://github.com/new and gives you the
   address: `repo connect <URL>`. Logging in is up to the user: never ask for passwords or tokens.

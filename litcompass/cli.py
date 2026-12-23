@@ -6,8 +6,8 @@ import logging
 import sys
 
 from . import __version__
-from . import (check, fulltext, inspect_cmd, journal, progress, reading_list, render, repo, report, rescore, run, seeds, status,
-               study_plan, threads, vocab)
+from . import (check, fulltext, inspect_cmd, journal, progress, reading_list, render, repo, report, rescore, research, run, seeds,
+               status, study_plan, threads, vocab)
 from .config import ConfigError, create, list_projects, active_slug, resolve, set_active
 from .sources import SourceError
 
@@ -38,7 +38,8 @@ def _projects(a):
     act = active_slug()
     ps = list_projects()
     if not ps:
-        print("no projects yet: `python -m litcompass init <slug>`")
+        print("no projects here: this folder is a starting point. `python -m litcompass new NAME` creates a research in a "
+              "folder of its own (`init <slug>` creates it here)")
     for s in ps:
         print(("* " if s == act else "  ") + s)
 
@@ -55,6 +56,16 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--title")
     s.add_argument("--description")
     s.set_defaults(fn=_init, needs_project=False)
+
+    s = sub.add_parser("new", help="a new research in a folder of its own, next to this one")
+    s.add_argument("name", nargs="?", help="folder and project name; without it, list the researches found")
+    s.add_argument("--title", default="")
+    s.add_argument("--description", default="", help="the brief, 2-5 lines")
+    s.add_argument("--goal", action="append", help="repeat for more goals")
+    s.add_argument("--background", default="", help="what the user already knows, what is new")
+    s.add_argument("--language", default="", help="language of the generated texts: en, it")
+    s.add_argument("--dir", default="", help="where to create the folder (default: next to this one)")
+    s.set_defaults(fn=research.cmd, needs_project=False)
 
     s = sub.add_parser("use", help="set the active project")
     s.add_argument("slug")
