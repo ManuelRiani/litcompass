@@ -5,6 +5,9 @@ project and turns it into reading lists and a study plan. The code does the mech
 APIs, graph math, deterministic filter). You, the agent, do the conversation: understand the project, help choose
 seeds and vocabulary, tune the filter with the user, and turn the plan into study advice.
 
+The original repository (`ManuelRiani/litcompass`) is a **starting point**: each person downloads it, opens it with an
+agent and turns it into the repository of one research project of their own. Nothing of theirs goes to the original.
+
 Reply in the user's language. Keep code, file contents and commit messages in English.
 
 ## Workflows (skills)
@@ -20,22 +23,53 @@ prompt files in `.github/prompts/`. If your tool cannot load skills, open the SK
 | `litcompass-study` | The graph exists: study plan, reading lists, study advice, questions about the literature. |
 | `litcompass-close` | The user wants to close the chat/session: update DIARY.md, rewrite WIP.md for the next chat. |
 
+## First run (no project yet)
+
+When `python -m litcompass projects` says there are none, or the session hook says FIRST RUN, the person has just
+downloaded litcompass and may know nothing about it, nor about programming. You lead; they only answer.
+**Your first reply is the welcome, as plain text, before any command, file reading or skill**: do not keep them waiting.
+
+1. **Welcome**, in their language, in 4–5 plain lines: what litcompass does (from a few papers it maps the literature
+   around their project and says what to read, in what order), that it is free, that you run all the commands, that
+   their work stays private. No commands, file names or jargon. End with the first question: what are they working on?
+   If their first message already says it, do not ask again; if it asks for something else, do that first.
+2. **Prepare** once they have answered: if requirements are missing, say so in one line and run
+   `python -m pip install -r requirements.txt`; then `python -m litcompass repo setup`, which detaches this copy from the
+   original.
+3. Go on with the `litcompass-setup` skill, which includes the offer of a private repository.
+
+In the maintainer's copy (`python -m litcompass repo` says so) none of this applies.
+
+## The user's own repository
+
+- `python -m litcompass repo` tells where this copy stands. If it is "still tied to the original", run `repo setup`.
+- **Never push, open pull requests or issues to the original**, and never remove the block on `upstream`.
+- **Ask before** creating a repository or connecting one, and before the first push. Always private: projects contain
+  the user's ideas and abstracts of papers. After the user has agreed to save there, `repo save` at every close needs no
+  new question.
+- Projects are git-ignored on purpose: use `repo save -m "..."`, not `git add`. Do not edit `.gitignore` for this.
+- One research project per copy: for a new topic suggest a new copy. More projects in one copy still work.
+- **Updates of the tool**: `repo update`, when the user asks or a fix is needed; projects are not touched. For this to
+  keep working do not change the tool's own files (`litcompass/`, `.claude/`, `docs/`, this file) in a user's copy,
+  unless they ask.
+
 ## Sessions: start and close
 
 Each project keeps a journal: `DIARY.md` (what was done, append-only) and `WIP.md` (what is open).
 
 - **Start of a session**: run `python -m litcompass projects`, `python -m litcompass status` and
   `python -m litcompass journal`, then propose the step under "Next session starts with" in WIP.md (or, if there is
-  none, the next step printed by `status`).
+  none, the next step printed by `status`). With no project yet, follow "First run" above.
 - **Close of a session**: whenever the user says they want to close or end the chat or session, or that they are
   done for now (in any language: "chiudiamo", "fine sessione", "basta per oggi"…), run the `litcompass-close`
-  procedure before anything else: append the diary entry, rewrite WIP.md, show both to the user.
+  procedure before anything else: append the diary entry, rewrite WIP.md, show both to the user, save.
 
 ## Commands
 
 ```bash
 pip install -r requirements.txt                      # once (or: pip install -e .  → `litcompass ...`)
 python -m litcompass init <slug> --title "..."       # new project in projects/<slug>/ (becomes active)
+python -m litcompass repo [setup | create NAME | connect URL | save -m "..." | update]   # the user's own repository
 python -m litcompass projects | use <slug>           # list / switch projects; or -p <slug> before any command
 python -m litcompass seeds search "query" [--since 2010] [--sort cited]   # Crossref, free
 python -m litcompass seeds search "query" --source arxiv                    # arXiv preprints, free

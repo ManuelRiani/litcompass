@@ -19,23 +19,37 @@ preprints), [Crossref](https://www.crossref.org) for fallback metadata and seed 
 [Semantic Scholar](https://www.semanticscholar.org) and [DataCite](https://datacite.org) for arXiv preprints. No LLM API
 calls in the code, no paid endpoints. Full texts are read one at a time, only from open-access copies.
 
-## Quick start with an agent
+## Start here
 
-```bash
-git clone https://github.com/ManuelRiani/litcompass
-cd litcompass
-pip install -r requirements.txt
-```
+This repository is a **starting point**: take a copy, open it with an AI agent, and it becomes the private home of your
+own research. Nothing you do goes back to this repository.
 
-Then, in the folder:
+1. **Get a copy.** Any of these works:
+   - *Code → Download ZIP* on this page, then extract it. No GitHub account needed;
+   - *Use this template → Create a new repository* (choose **Private**), then clone it;
+   - `git clone https://github.com/ManuelRiani/litcompass my-research`
+2. **Open the folder** with one of these:
 
-| Tool | How to start |
-|---|---|
-| Claude Code | `claude`, then `/litcompass-setup` (or just: "I want to map the literature for my project on …") |
-| GitHub Copilot (VS Code, agent mode) | Copilot Chat → Agent → `/litcompass-setup` |
-| Copilot CLI / other agents | ask them to follow `AGENTS.md` and `.claude/skills/litcompass-setup/SKILL.md` |
+   | Tool | How the conversation starts |
+   |---|---|
+   | Claude Code in VS Code | open a new conversation: Claude speaks first |
+   | Claude Code in the terminal | run `claude` in the folder, accept to trust it, type anything (even "hi") |
+   | GitHub Copilot (VS Code, agent mode) | Copilot Chat → Agent → `/litcompass-setup` |
+   | Other agents | ask them to follow `AGENTS.md` |
 
-Three workflows ship with the repo, as [agent skills](https://agentskills.io) in `.claude/skills/` (read by both
+3. **Answer the questions.** The agent explains what it does, installs what is missing, interviews you about your project,
+   finds the starting papers and lets you choose, then builds the map. You do not need to type commands.
+
+You need [Python 3.10+](https://www.python.org/downloads/) and, to save your work, [git](https://git-scm.com/downloads).
+
+**Your own repository.** The agent detaches your copy from this one and, if you want, creates a **private** repository on
+your GitHub account (with the [GitHub CLI](https://cli.github.com), or in one you create). Your projects are saved there
+at the end of each session, without PDFs and full texts. Without GitHub everything stays on your computer.
+**Updates:** ask "update litcompass": the tool is updated, your research is not touched.
+
+## What the agent can do
+
+Four workflows ship with the repo, as [agent skills](https://agentskills.io) in `.claude/skills/` (read by both
 Claude Code and Copilot) and as VS Code prompt files in `.github/prompts/`:
 
 | Skill | What it does |
@@ -53,19 +67,10 @@ The agent instructions (`AGENTS.md`, imported by `CLAUDE.md` and referenced by `
 forbid the agent from inventing papers: every DOI comes from a search result or from you, and every statement
 about a paper cites its DOI and whether it comes from the abstract or only the metadata.
 
-### Installing from a zip (no git), e.g. on a work PC
+### On a work PC
 
-1. Download the zip (GitHub → *Code* → *Download ZIP*) and extract it, e.g. to `C:\Users\<you>\AI_Systems\litcompass`.
-2. Keep your projects **outside** the code folder, so that a future zip can replace the code without touching your
-   data. In PowerShell, once (no admin rights needed), then restart VS Code:
-   ```powershell
-   [Environment]::SetEnvironmentVariable("LITCOMPASS_HOME", "C:\Users\<you>\AI_Systems\litcompass-projects", "User")
-   ```
-3. In the code folder: `python -m pip install --user -r requirements.txt` (use `py` if `python` is not found;
-   behind a company package mirror, use its index as usual). Check: `python -m litcompass --help`.
-4. Open the code folder in VS Code (*File → Open Folder*), Copilot Chat in **Agent** mode, type `/litcompass-setup`.
-
-To update: extract the new zip over (or in place of) the code folder. Your projects in `LITCOMPASS_HOME` are untouched.
+No admin rights are needed: `python -m pip install --user -r requirements.txt` (use `py` if `python` is not found; behind
+a company package mirror, use its index as usual). HTTPS proxies are supported through the system's certificates.
 
 ## Quick start without an agent
 
@@ -111,8 +116,9 @@ Details and design rationale: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Your data
 
-Each project lives in `projects/<slug>/` (git-ignored by default, so your topics stay private even in a public
-clone). Set `LITCOMPASS_HOME` to keep projects elsewhere, e.g. in a private repo or a synced folder.
+Each project lives in `projects/<slug>/`. The folder is git-ignored, so your topics do not end up in a public copy by
+mistake; `python -m litcompass repo save` adds it to your private repository. Set `LITCOMPASS_HOME` to keep projects
+elsewhere, e.g. in a synced folder (then `repo save` does not cover them).
 
 | File | Content |
 |---|---|

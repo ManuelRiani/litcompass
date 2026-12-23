@@ -6,6 +6,7 @@ on:
 
 jobs:
   test:
+    if: github.repository == 'ManuelRiani/litcompass'   # not in the users' own repositories
     runs-on: ubuntu-latest
     strategy:
       matrix:

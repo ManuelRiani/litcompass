@@ -38,8 +38,12 @@ no invented numbers.
    - `## Open questions for the user`: decisions only the user can take (seeds, size cap, scope);
    - `## Later`: ideas and nice-to-haves.
    Keep it under ~40 lines.
-5. Reply to the user with: the diary entry (as written), the "Next session starts with" line, and a confirmation
-   that the session can be closed. To resume in a new chat: `/litcompass-build` or `/litcompass-study` (or just
+5. **Save**: `python -m litcompass repo save -m "<title of the diary entry>"`. It commits the projects and, if the user has
+   a personal repository, pushes there. If it says "still tied to the original", run `repo setup` and repeat. If it says
+   "only on this computer", offer a private repository once (see `litcompass-setup`, section 2), without insisting. In
+   the maintainer's copy skip this step.
+6. Reply to the user with: the diary entry (as written), the "Next session starts with" line, where the work was saved,
+   and a confirmation that the session can be closed. To resume in a new chat: `/litcompass-build` or `/litcompass-study` (or just
    "continue"): agents read `WIP.md` at the start of every session.
 
 If the session changed nothing on any project (only questions), say so and update nothing unless the user asks.
