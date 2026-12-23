@@ -72,7 +72,7 @@ class Budget:
 
 class Http:
     MIN_INTERVAL = {"api.opencitations.net": 0.5, "api.openalex.org": 0.15, "api.crossref.org": 0.25,
-                    "api.semanticscholar.org": 1.1, "api.datacite.org": 0.3, "export.arxiv.org": 3.0}
+                    "api.semanticscholar.org": 1.1, "api.datacite.org": 0.3, "export.arxiv.org": 3.0, "arxiv.org": 3.0}
 
     def __init__(self, budget: Budget | None = None):
         self.budget = budget or Budget(10 ** 6)
@@ -131,6 +131,33 @@ class Http:
             return r.json()
         except ValueError:
             raise SourceError(f"invalid JSON from {url}")
+
+
+    def download(self, url: str, max_mb: int = 60) -> bytes:
+        """One PDF, one attempt: a refusal is final."""
+        if not re.match(r"https?://", url):
+            raise SourceError("not a web address")
+        host = url.split("/")[2]
+        time.sleep(max(0.0, self.MIN_INTERVAL.get(host, 0.3) - (time.monotonic() - self.last.get(host, -1e9))))
+        self.last[host] = time.monotonic()
+        self.budget.requests += 1
+        try:
+            with self.s.get(url, timeout=60, stream=True) as r:
+                if r.status_code != 200:
+                    raise SourceError("the site refuses automatic access" if r.status_code in (401, 403, 429)
+                                      else f"HTTP {r.status_code}")
+                data = b""
+                for chunk in r.iter_content(1 << 16):
+                    data += chunk
+                    if len(data) >= 1024 and b"%PDF-" not in data[:1024]:
+                        raise SourceError("not a PDF (a web page)")
+                    if len(data) > max_mb << 20:
+                        raise SourceError(f"larger than {max_mb} MB")
+        except requests.RequestException as e:
+            raise SourceError(f"network error ({type(e).__name__})")
+        if b"%PDF-" not in data[:1024]:
+            raise SourceError("not a PDF (a web page)")
+        return data
 
 
 class PaidCall(SourceError):
@@ -239,6 +266,21 @@ class Sources:
             return r.json()
         except ValueError:
             raise SourceError(f"invalid JSON from OpenAlex for {key}")
+
+    def open_copies(self, doi: str) -> dict:
+        """Title and open-access PDFs known to OpenAlex, published versions first."""
+        w = self._openalex_get(f"doi:{quote(doi)}", "title,locations") or {}
+        rank = {"publishedVersion": 0, "acceptedVersion": 1}
+        copies = {}
+        for loc in sorted((x for x in w.get("locations") or [] if x.get("is_oa") and x.get("pdf_url")),
+                          key=lambda x: rank.get(x.get("version"), 2)):
+            copies.setdefault(loc["pdf_url"], {"url": loc["pdf_url"], "version": loc.get("version") or "",
+                                               "license": loc.get("license") or ""})
+        ax = arxiv_id(doi)
+        if ax and not any("arxiv.org" in u for u in copies):
+            u = f"https://arxiv.org/pdf/{ax}"
+            copies[u] = {"url": u, "version": "submittedVersion", "license": ""}
+        return {"title": w.get("title") or "", "copies": list(copies.values())}
 
     def _openalex(self, doi: str) -> dict | None:
         fields = ("id,doi,title,publication_year,type,cited_by_count,is_retracted,open_access,"

@@ -6,7 +6,7 @@ import logging
 import sys
 
 from . import __version__
-from . import (check, inspect_cmd, journal, progress, reading_list, render, report, rescore, run, seeds, status,
+from . import (check, fulltext, inspect_cmd, journal, progress, reading_list, render, report, rescore, run, seeds, status,
                study_plan, threads, vocab)
 from .config import ConfigError, create, list_projects, active_slug, resolve, set_active
 from .sources import SourceError
@@ -157,6 +157,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("doi")
     s.add_argument("--max", type=int, default=15)
     s.set_defaults(fn=inspect_cmd.cmd_paper)
+
+    s = sub.add_parser("read", help="full text of one open-access paper: outline, pages, passages")
+    s.add_argument("doi")
+    s.add_argument("--pages", default="", help="N or N-M")
+    s.add_argument("--find", default="", metavar="REGEX")
+    s.add_argument("--file", default="", help="a PDF obtained by the user, instead of the open copy")
+    s.set_defaults(fn=fulltext.cmd)
 
     s = sub.add_parser("find", help="search titles and abstracts of the graph (regex)")
     s.add_argument("regex")

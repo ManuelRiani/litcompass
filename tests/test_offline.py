@@ -366,3 +366,84 @@ def test_arxiv_search_parsing():
     a, b = arxiv_records(xml)
     assert (a["doi"], a["title"], a["year"]) == (AX + "2401.00001", "Widget preprint", 2024)
     assert b["doi"] == "10.1103/x.1"
+
+
+# ---------- full text ----------
+def _pdf(*pages):
+    """A minimal PDF with one text line per item of each page."""
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", None, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    kids = []
+    for lines in pages:
+        text = "BT /F1 10 Tf 12 TL 50 750 Td " + " ".join(f"({t}) Tj T*" for t in lines) + " ET"
+        objs.append(f"<< /Length {len(text)} >>\nstream\n{text}\nendstream")
+        kids.append(len(objs) + 1)
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {len(objs)} 0 R "
+                    "/Resources << /Font << /F1 3 0 R >> >> >>")
+    objs[1] = f"<< /Type /Pages /Count {len(kids)} /Kids [{' '.join(f'{k} 0 R' for k in kids)}] >>"
+    out, pos = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        pos.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{p:010d} 00000 n \n".encode() for p in pos)
+    return out + f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+
+
+FILL = ["Widgets are studied here in some detail, with many words on every page."] * 8
+RIGHT = _pdf(["Widget theory", "Abstract", *FILL], ["2 Results", "The widget efficiency is 42 percent.", *FILL])
+WRONG = _pdf(["Banana ripening", *FILL], FILL)
+SIMILAR = _pdf(["A theory of the widget", *FILL], FILL)
+
+
+class CopySources:
+    """Open copies served from memory; an Exception stands for a refusal."""
+
+    def __init__(self, **files):
+        self.files, self.http, self.asked = files, self, []
+
+    def open_copies(self, doi):
+        return {"title": "Widget theory", "copies": [{"url": u, "version": "", "license": ""} for u in self.files]}
+
+    def download(self, url):
+        self.asked.append(url)
+        if isinstance(self.files[url], Exception):
+            raise self.files[url]
+        return self.files[url]
+
+
+def test_fulltext_picks_the_right_copy():
+    from litcompass.fulltext import fetch
+    refused = SourceError("the site refuses automatic access")
+    rec, problems = fetch(CopySources(a=refused, b=WRONG, c=SIMILAR, d=RIGHT), "10.1/s1")
+    assert (rec["url"], rec["title_match"], len(problems)) == ("d", "exact", 3)
+    assert (2, "2 Results") in rec["outline"]
+    rec, _ = fetch(CopySources(b=WRONG, c=SIMILAR), "10.1/s1")
+    assert (rec["url"], rec["title_match"]) == ("c", "similar")           # usable, but flagged
+    rec, problems = fetch(CopySources(a=refused, b=WRONG, c=b"%PDF-1.4 broken"), "10.1/s1")
+    assert rec is None and len(problems) == 3
+
+
+def test_read_command(project, monkeypatch, capsys, tmp_path):
+    from litcompass import fulltext
+    from litcompass.cli import main
+    src = CopySources(a=RIGHT)
+    monkeypatch.setattr(fulltext, "Sources", lambda http: src)
+
+    def read(*args):
+        main(["-p", "demo", "read", "10.1000/s1", *args])
+        return capsys.readouterr().out
+    assert "p. 2: 2 Results" in read()
+    assert "=== page 2 ===" in read("--pages", "2") and "=== page 1 ===" not in read("--pages", "2-9")
+    assert "- p. 2: " in read("--find", r"efficiency is \d+")
+    assert src.asked == ["a"]                                             # downloaded once, then local
+    folder = project.path("study", "fulltext")
+    assert open(os.path.join(folder, ".gitignore")).read() == "*\n"
+    assert not any(f.endswith(".pdf") for f in os.listdir(folder))
+    # nothing open: say so, and accept the PDF of the user
+    src.files = {}
+    os.remove(fulltext.path(project, "10.1000/s1"))
+    assert "No readable open copy" in read()
+    (tmp_path / "mine.pdf").write_bytes(RIGHT)
+    monkeypatch.setattr(src, "metadata", lambda doi: {"title": "Widget theory"}, raising=False)
+    assert "file mine.pdf" in read("--file", str(tmp_path / "mine.pdf"))

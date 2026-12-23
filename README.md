@@ -17,7 +17,7 @@ relevance filter from real vocabulary, tunes it with you, and turns the plan int
 [OpenAlex](https://openalex.org) only for free single-paper lookups (metadata, abstract, open-access link, references of
 preprints), [Crossref](https://www.crossref.org) for fallback metadata and seed search, [arXiv](https://arxiv.org),
 [Semantic Scholar](https://www.semanticscholar.org) and [DataCite](https://datacite.org) for arXiv preprints. No LLM API
-calls in the code, no paid endpoints, no PDF downloads.
+calls in the code, no paid endpoints. Full texts are read one at a time, only from open-access copies.
 
 ## Quick start with an agent
 
@@ -79,6 +79,7 @@ python -m litcompass check --fetch                             # do your seeds p
 python -m litcompass run --max-minutes 15                      # repeat until `status` says complete
 python -m litcompass status --samples 10                       # review admitted / rejected samples
 python -m litcompass study-plan                                # -> projects/my-topic/reports/study_plan.md
+python -m litcompass read 10.xxxx/yyyy                         # full text, if open access: outline, --pages, --find
 python -m litcompass mark 10.xxxx/yyyy --as read               # track progress
 ```
 
@@ -124,6 +125,7 @@ clone). Set `LITCOMPASS_HOME` to keep projects elsewhere, e.g. in a private repo
 | `exports/core_papers.csv` · `exports/core.graphml` | table and graph for Excel, Gephi, Cytoscape, networkx |
 | `data/` | all papers seen (admitted, rejected, pending) and all citations — managed by the code |
 | `study/progress.csv` | what you read, with notes |
+| `study/fulltext/` | texts of the open-access papers opened with `read` (never put in git) |
 
 Optional environment variables: `CONTACT_EMAIL` (added to the User-Agent and Crossref requests: polite and
 faster), `OPENCITATIONS_TOKEN` (free token, higher limits), `OPENALEX_API_KEY` (free key; lookups are free anyway),
@@ -139,6 +141,8 @@ An example project, with real seed papers and a first-draft filter, is in
   Semantic Scholar, which without a key sometimes refuses: those papers are asked again later, `status` counts them.
 - Abstracts are missing for part of the literature (publishers that do not deposit them): those papers are judged
   on title and links only.
+- `read` needs an open-access PDF that the site lets programs download: paywalled papers and some publishers' sites are
+  out (`--file` takes a PDF you have). Formulas and tables may come out garbled.
 - The filter is lexical: it needs a few tuning rounds, which is what the agent workflow is for.
 
 ## License
