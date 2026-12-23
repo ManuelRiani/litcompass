@@ -8,6 +8,7 @@ import random
 
 from . import journal, progress
 from .config import Project, node_caps
+from .sources import arxiv_id
 from .store import Store, deferred
 
 
@@ -35,6 +36,12 @@ def cmd(project: Project, a):
     if failing:
         n_def = sum(1 for n in st.nodes.values() if deferred(n))
         print(f"- skipped after source errors: {failing} (retried by the next runs; {n_def} set aside for some days)")
+    if cfg["arxiv"]:
+        n_ax = sum(1 for d in st.core() if arxiv_id(d))
+        todo = sum(1 for n in st.nodes.values() if n.get("status") == "core" and n.get("expanded")
+                   and n.get("forward") and not n.get("preprints_on"))
+        print(f"- arXiv preprints in the graph: {n_ax}"
+              + (f" | papers still to ask for citing preprints: {todo} (`run{' --refresh 50' if core >= cap else ''}` again)" if todo else ""))
     if core >= cap:
         phase, nxt = "stopped at max_core_nodes", "raise limits.max_core_nodes or tighten the filter, then `rescore`"
         cap_fresh = node_caps(cfg)[1]

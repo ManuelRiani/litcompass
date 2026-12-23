@@ -115,6 +115,7 @@ class Project:
         cfg["limits"].pop("max_depth", None)
         rel = cfg.get("relevance") or {}
         cfg["relevance"] = {**DEFAULT_RELEVANCE, **rel, "terms": rel.get("terms") or {}}
+        cfg["arxiv"] = bool(cfg.get("arxiv", True))
         cfg["report"] = {**DEFAULT_REPORT, **(cfg.get("report") or {})}
         cfg["study"] = {**DEFAULT_STUDY, **(cfg.get("study") or {})}
         return cfg

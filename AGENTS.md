@@ -38,7 +38,8 @@ pip install -r requirements.txt                      # once (or: pip install -e 
 python -m litcompass init <slug> --title "..."       # new project in projects/<slug>/ (becomes active)
 python -m litcompass projects | use <slug>           # list / switch projects; or -p <slug> before any command
 python -m litcompass seeds search "query" [--since 2010] [--sort cited]   # Crossref, free
-python -m litcompass seeds add DOI [DOI...] --note "why"                  # verified, written to project.yaml
+python -m litcompass seeds search "query" --source arxiv                    # arXiv preprints, free
+python -m litcompass seeds add DOI [DOI...] --note "why"                  # verified (also arXiv:ID), written to project.yaml
 python -m litcompass check --fetch                   # config sanity + how the filter scores the seeds
 python -m litcompass vocab --from seeds              # words that really occur (also --from core --contrast rejected)
 python -m litcompass run --max-minutes 15            # expand the graph (network); resumes where it stopped
@@ -67,7 +68,8 @@ above), `data/` (code only), `reports/overview.md` and `reports/study_plan.md`, 
 2. **Cite what you state.** Statements about the literature carry the DOI of the paper they come from and the level
    of the source: `abstract` (read in `paper DOI` or `data/nodes.jsonl`), `metadata` (title/venue only), or `full text`
    (only if the user gave you the paper). Say so when the graph does not cover a question.
-3. **Free sources only.** OpenCitations, Crossref, and OpenAlex *single lookups by DOI* (cost 0). Never call
+3. **Free sources only.** OpenCitations, Crossref, arXiv, DataCite, Semantic Scholar (keyless) and OpenAlex *single
+   lookups by DOI or id* (cost 0). Never call
    OpenAlex search or filtered lists (metered), never add paid APIs or LLM API calls to the code.
 4. **No bulk downloads from publishers**, no scraping of PDFs. Full texts are obtained by the user, one at a time;
    open-access links come from the data. **Never commit PDFs** (`*.pdf` is in `.gitignore`).

@@ -5,6 +5,7 @@ data/edges.csv    citing,cited  (edges discovered while expanding graph papers)
 data/runs.csv     run log
 
 Node status: core (admitted to the graph) | candidate (discovered, not yet screened) | rejected | unresolved (no metadata)
+| duplicate (preprint of a paper stored under its published DOI, `same_as`)
 """
 from __future__ import annotations
 
@@ -93,6 +94,27 @@ class Store:
             return False
         self._link(citing, cited)
         return True
+
+    def resolve(self, doi: str) -> str:
+        """The DOI under which a paper is stored: the published one, for a preprint merged with it."""
+        return self.nodes.get(doi, {}).get("same_as") or doi
+
+    def merge(self, preprint: str, published: str) -> dict:
+        """The same work under two DOIs: move links and metadata of the preprint to the published version."""
+        old = self.nodes[preprint]
+        new = self.nodes.setdefault(published, {"doi": published, "status": "candidate", "depth": old.get("depth", 1),
+                                                "added": old.get("added", "")})
+        if not new.get("meta_src"):
+            new.update({k: v for k, v in old.items() if k not in new and k not in ("errors", "error_on", "seed")})
+        for o in self.nbrs.pop(preprint, set()):
+            self.nbrs[o].discard(preprint)
+            for a, b in ((preprint, o), (o, preprint)):
+                if (a, b) in self.edges:
+                    self.edges.discard((a, b))
+                    self.add_edge(published if a == preprint else a, published if b == preprint else b)
+        self.nodes[preprint] = {"doi": preprint, "status": "duplicate", "same_as": published,
+                                "added": old.get("added", "")}
+        return new
 
     def is_core(self, doi: str) -> bool:
         return self.nodes.get(doi, {}).get("status") == "core"

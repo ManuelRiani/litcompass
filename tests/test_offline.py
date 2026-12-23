@@ -10,7 +10,7 @@ from litcompass import config, progress, report, rescore, study_plan
 from litcompass.relevance import Relevance
 from litcompass.run import Runner
 from litcompass.seeds import add_to_yaml, remove_from_yaml
-from litcompass.sources import Budget, SourceError, normalize_doi
+from litcompass.sources import Budget, SourceError, arxiv_records, normalize_doi
 
 REL = {"weak_cap": 3, "admit_score": 10, "admit_score_linked": 6, "admit_links_any": 5,
        "terms": {3: ["widget"], 2: ["gizmo"], 1: ["device"], -3: ["banana"]}}
@@ -41,6 +41,9 @@ class FakeSources:
 
     def __init__(self):
         self.http = FakeHttp()
+
+    def preprint_citations(self, doi):
+        return []
 
     def references(self, doi):
         return list(self.REFS.get(doi, []))
@@ -73,6 +76,10 @@ def test_normalize_doi():
     assert normalize_doi("https://doi.org/10.1109/ABC.2020.1") == "10.1109/abc.2020.1"
     assert normalize_doi("doi:10.1234/x.") == "10.1234/x"
     assert normalize_doi("not a doi") is None
+    for x in ("2310.06825", "arXiv:2310.06825v2", "https://arxiv.org/abs/2310.06825", "arxiv.org/pdf/2310.06825v1.pdf",
+              "10.48550/arXiv.2310.06825"):
+        assert normalize_doi(x) == "10.48550/arxiv.2310.06825"
+    assert normalize_doi("cond-mat/0207270") == "10.48550/arxiv.cond-mat/0207270"
 
 
 def test_relevance_title_counts_double():
@@ -274,3 +281,88 @@ def test_reading_list_n(project, capsys):
     assert count("--topic", "widget", "--n", "5") == 5
     assert count("--topic", "widget") == 7            # default 15: everything but the seed
     assert count("--n", "1") < count()
+
+
+# ---------- arXiv ----------
+AX = "10.48550/arxiv."
+
+
+class ArxivSources(FakeSources):
+    """Preprints: 1 cites the seed and a1; 2 is the preprint of b2 (published) and cites the seed and a3."""
+    META = {**FakeSources.META, AX + "2401.00001": ("Widget gizmo preprint", 2024, "preprint"),
+            AX + "2401.00002": ("Widget arrays", 2023, "preprint")}
+    REFS = {**FakeSources.REFS, AX + "2401.00001": ["10.1/s1", "10.1/a1", AX + "2401.00002"]}
+    CITING = {"10.1/s1": [AX + "2401.00001", AX + "2401.00002"]}
+
+    def __init__(self, fail=False):
+        super().__init__()
+        self.fail, self.calls = fail, 0
+
+    def citations(self, doi):
+        return [c for c in super().citations(doi) if not c.startswith(AX)]     # as OpenCitations
+
+    def preprint_citations(self, doi):
+        self.calls += 1
+        if self.fail:
+            raise SourceError("429")
+        return self.CITING.get(doi, [])
+
+    def metadata(self, doi):
+        m = super().metadata(doi)
+        return {**m, "published_doi": "10.1/b2"} if doi == AX + "2401.00002" else m
+
+
+def _check_arxiv_graph(st):
+    p1, p2 = AX + "2401.00001", AX + "2401.00002"
+    assert st.is_core(p1) and (p1, "10.1/a1") in st.edges
+    # the preprint of b2 is merged with it: one paper, all the links, also those found later
+    assert st.nodes[p2]["same_as"] == "10.1/b2" and st.is_core("10.1/b2")
+    assert (p1, "10.1/b2") in st.edges and not any(p2 in e for e in st.edges)
+    assert p2 not in st.nbrs and all(p2 not in v for v in st.nbrs.values())
+
+
+def test_arxiv_preprints_enter_and_merge_with_published_version(project):
+    assert Runner(project, 1, sources=ArxivSources()).run() == "saturated"
+    _check_arxiv_graph(_store(project))
+    core = _store(project).core()
+    assert rescore.rescore(project)[1:] == (0, 0) and _store(project).core() == core
+    assert report.build_report(project, quiet=True)
+
+
+def test_preprint_source_down_does_not_block(project, monkeypatch):
+    monkeypatch.setattr("litcompass.run.PREPRINT_PAUSE", 0)
+    src = ArxivSources(fail=True)
+    assert Runner(project, 1, sources=src).run() == "saturated" and src.calls == 5
+    st = _store(project)
+    assert "10.1/b1" in st.core() and not any(n.get("errors") for n in st.nodes.values())
+    assert Runner(project, 1, sources=ArxivSources()).run() == "saturated"     # the next run catches up
+    _check_arxiv_graph(_store(project))
+
+
+def test_arxiv_can_be_switched_off(project):
+    cfg = yaml.safe_load(open(project.config_path))
+    cfg["arxiv"] = False
+    yaml.safe_dump(cfg, open(project.config_path, "w"))
+    src = ArxivSources()
+    Runner(project, 1, sources=src).run()
+    assert src.calls == 0
+
+
+def test_refresh_finds_new_preprints_at_the_cap(project):
+    _set_limits(project, max_core_nodes=4)
+    Runner(project, 1, sources=FakeSources()).run()
+    Runner(project, 1, sources=ArxivSources()).run(refresh=50, min_age_days=0)
+    n = _store(project).nodes[AX + "2401.00001"]
+    assert _store(project).nodes["10.1/s1"]["preprints_on"]
+    assert n["status"] == "core" and n["expanded"] and (n["doi"], "10.1/a1") in _store(project).edges
+
+
+def test_arxiv_search_parsing():
+    xml = """<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+    <entry><id>http://arxiv.org/abs/2401.00001v2</id><published>2024-01-01T00:00:00Z</published>
+    <title>Widget\n  preprint</title><summary>Text</summary><author><name>Ann Author</name></author></entry>
+    <entry><id>http://arxiv.org/abs/cond-mat/0207270v1</id><published>2002-07-10T00:00:00Z</published>
+    <title>Old</title><arxiv:doi>10.1103/X.1</arxiv:doi></entry></feed>"""
+    a, b = arxiv_records(xml)
+    assert (a["doi"], a["title"], a["year"]) == (AX + "2401.00001", "Widget preprint", 2024)
+    assert b["doi"] == "10.1103/x.1"
