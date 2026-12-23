@@ -1,7 +1,7 @@
 """Seed papers: find them, verify them, add them to project.yaml.
 
-    python -m litcompass seeds search "piezoelectric MEMS resonator" [--rows 20] [--since 2010] [--sort cited]
-    python -m litcompass seeds add 10.1109/jmems.2009.2039697 [more DOIs...] [--note "why this seed"]
+    python -m litcompass seeds search "urban green cooling" [--rows 20] [--since 2010] [--sort cited]
+    python -m litcompass seeds add 10.1016/j.landurbplan.2010.05.006 [more DOIs...] [--note "why this seed"]
     python -m litcompass seeds list
     python -m litcompass seeds remove DOI
 

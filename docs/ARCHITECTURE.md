@@ -1,7 +1,6 @@
 # Architecture
 
-litcompass is a generalisation of a private tool built to map the literature on piezoelectric MEMS resonators
-(about 3,800 papers, tuned over several weeks). This document records how it works and why.
+litcompass maps the literature around any project. This document records how it works and why.
 
 ## 1. Principles
 
@@ -29,7 +28,7 @@ litcompass/            Python package (CLI: python -m litcompass)
   reading_list.py      by thread / by topic (personalized PageRank)
   seeds.py vocab.py check.py inspect_cmd.py progress.py status.py cli.py
 templates/project.yaml template of a new project
-examples/              tuned example project
+examples/              example project
 .claude/skills/        agent workflows (Claude Code and GitHub Copilot)
 .github/prompts/       the same workflows as VS Code prompt files
 AGENTS.md CLAUDE.md .github/copilot-instructions.md   agent instructions
@@ -50,7 +49,7 @@ AGENTS.md CLAUDE.md .github/copilot-instructions.md   agent instructions
    cut by the cap contains the nearest papers, and in the last wave the best connected ones. Admissible papers found
    after the cap stay `candidate`: raising the cap resumes from them.
 4. Why no depth limit (removed in 0.2): citation distance is not topical distance. A narrow topic can be exhausted at
-   distance 2 while relevant work sits at 3; a broad topic explodes at 2 (×8 per wave in the original MEMS graph).
+   distance 2 while relevant work sits at 3; a broad topic explodes at 2 (×8 per wave has been observed).
    Relevance is the filter's job; size is the cap's. The depth is still tracked, as a drift indicator: `status`
    prints admitted/screened per wave and warns when the rate jumps up (drift) or falls under 2% (saturation).
 5. Checkpoint every `checkpoint_minutes`; every run is logged in `runs.csv` and resumes from the saved state.

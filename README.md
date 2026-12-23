@@ -127,7 +127,8 @@ clone). Set `LITCOMPASS_HOME` to keep projects elsewhere, e.g. in a private repo
 Optional environment variables: `CONTACT_EMAIL` (added to the User-Agent and Crossref requests: polite and
 faster), `OPENCITATIONS_TOKEN` (free token, higher limits), `OPENALEX_API_KEY` (free key; lookups are free anyway).
 
-An example of a real, tuned project is in [`examples/mems-resonators/`](examples/mems-resonators/project.yaml).
+An example project, with real seed papers and a first-draft filter, is in
+[`examples/urban-green-cooling/`](examples/urban-green-cooling/project.yaml).
 
 ## Limits
 
