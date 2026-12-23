@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from . import progress
+from . import fulltext, progress
 from .config import Project
 from .report import first_author, kind, load_table
 from .sources import normalize_doi
@@ -41,6 +41,8 @@ def cmd_paper(project: Project, a):
               f"cited by {row['in_graph_citations']} graph papers")
     if n.get("topic"):
         print(f"- OpenAlex topic: {n['topic']}")
+    if fulltext.load(project, doi):
+        print(f"- full text: saved, `python -m litcompass read {doi}`")
     if status:
         print(f"- your progress: {status}")
     print(f"\n## Abstract\n\n{n.get('abstract') or '(no abstract available from the free sources)'}")

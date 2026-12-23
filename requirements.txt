@@ -4,4 +4,5 @@ networkx>=3.2
 numpy>=1.26
 scipy>=1.11
 matplotlib>=3.7   # 3D animation of the graph (render)
+pypdf>=5.0        # text of open-access papers (read)
 truststore>=0.9   # use the OS certificate store (needed behind corporate HTTPS proxies)

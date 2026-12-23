@@ -11,7 +11,7 @@ litcompass maps the literature around any project. This document records how it 
 | The model is not a source | Agents may only state papers and facts read from tool output. Seeds are verified by a lookup before being written. |
 | Local first, private by default | Projects live in `projects/` (git-ignored) or in `$LITCOMPASS_HOME`. |
 | Text files | `nodes.jsonl`, `edges.csv`, `runs.csv`: diffable, greppable, no database. |
-| Respect publishers | No PDF download or scraping. Open-access links come from OpenAlex metadata. |
+| Respect publishers | Full texts only from copies listed as open access, one per command, one attempt per copy; a refusal is final. No scraping, no bulk download. |
 
 ## 2. Layout
 
@@ -26,6 +26,7 @@ litcompass/            Python package (CLI: python -m litcompass)
   report.py            PageRank, Louvain threads, overview.md, exports
   study_plan.py        staged study path
   reading_list.py      by thread / by topic (personalized PageRank)
+  fulltext.py          text of one open-access paper (read)
   seeds.py vocab.py check.py inspect_cmd.py progress.py status.py cli.py
 templates/project.yaml template of a new project
 examples/              example project
@@ -130,6 +131,19 @@ Score = global PageRank, or PageRank personalized on the papers matching `--focu
 Seeds are excluded by default (the user chose them). Progress from `study/progress.csv` is shown as checkboxes.
 The agent skill `litcompass-study` adds the part code cannot do: why each paper matters for *this* project and what
 to look for in it, based on abstracts, adapted to the user's stated background.
+
+## 6b. Full text (`fulltext.py`)
+
+`read DOI` lets the agent base its advice on the paper and not only on the abstract. OpenAlex lists the open copies
+(one free lookup); up to 4 are tried, published version first, and the text is extracted page by page with pypdf.
+
+- **Right paper?** The list of copies contains mistakes (another paper by the same group, for instance). A copy is
+  accepted if the title is on its first two pages; if only most of the words are there it is used as a last resort, with a
+  warning; otherwise it is discarded.
+- **Pages, not the whole text**: the command prints the outline, then the pages or passages asked for. This keeps the
+  conversation small and gives a page number to cite.
+- **Storage**: `study/fulltext/<doi>.json`, with its own `.gitignore`. The PDF is not kept.
+- **Limits**: no OCR for scanned papers; formulas and tables may be garbled.
 
 ## 7. Agent integration
 
