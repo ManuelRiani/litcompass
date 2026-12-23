@@ -17,6 +17,7 @@ Select the project first: `python -m litcompass projects` (`use <slug>` or `-p <
 | building | continue with runs (below) |
 | stopped at max_core_nodes | ask the user: raise `limits.max_core_nodes`, or tighten the filter and `rescore` |
 | saturated | the graph is done: name the threads and render the animation (below), then `litcompass-study` |
+| runs ending with `incomplete:` | single papers skipped after source errors: run again (after 3 failed runs they are set aside for a week) |
 | runs ending with `error:` | read the message; network errors are retried next run; a suspended OpenAlex falls back to Crossref |
 
 ## Continue building
@@ -72,3 +73,5 @@ Names are kept while the threads stay the same; after big changes to the graph, 
 
 Once complete, run monthly: `python -m litcompass run --refresh 50 --max-minutes 10` re-downloads the citing
 papers of the 50 most central papers not refreshed in the last 30 days; new relevant work enters and is expanded.
+This also works at the cap: new papers may exceed `max_core_nodes` by `limits.refresh_margin` (10% in total). When
+`status` says that the extra places are used up, ask the user whether to raise the cap.

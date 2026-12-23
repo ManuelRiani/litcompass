@@ -7,8 +7,8 @@ from __future__ import annotations
 import random
 
 from . import journal, progress
-from .config import Project
-from .store import Store
+from .config import Project, node_caps
+from .store import Store, deferred
 
 
 def cmd(project: Project, a):
@@ -23,16 +23,25 @@ def cmd(project: Project, a):
         print("\nNext: `python -m litcompass check --fetch`, then `python -m litcompass run --max-minutes 15`")
         return
     expandable = sum(1 for n in st.nodes.values()
-                     if n.get("status") == "core" and not n.get("expanded"))
-    links = [st.core_links(d) for d, n in st.nodes.items() if n.get("status") == "candidate"]
+                     if n.get("status") == "core" and not n.get("expanded") and not deferred(n))
+    links = [st.core_links(d) for d, n in st.nodes.items() if n.get("status") == "candidate" and not deferred(n)]
+    failing = sum(1 for n in st.nodes.values() if n.get("errors"))
     linked2 = sum(1 for x in links if x >= 2)
     linked1 = sum(1 for x in links if x >= 1)
     cap = lim["max_core_nodes"]
     print(f"- in the graph: {core} / cap {cap} ({100 * core / cap:.0f}%)")
     print(f"- to expand: {expandable} | candidates waiting: {len(links)} (linked to ≥2: {linked2})")
     print(f"- rejected: {st.count('rejected')} | no metadata: {st.count('unresolved')} | edges: {len(st.edges)}")
+    if failing:
+        n_def = sum(1 for n in st.nodes.values() if deferred(n))
+        print(f"- skipped after source errors: {failing} (retried by the next runs; {n_def} set aside for some days)")
     if core >= cap:
         phase, nxt = "stopped at max_core_nodes", "raise limits.max_core_nodes or tighten the filter, then `rescore`"
+        cap_fresh = node_caps(cfg)[1]
+        if core > cap:
+            phase += f"; {core - cap} of {cap_fresh - cap} extra places for new papers (refresh) used"
+        if core >= cap_fresh:
+            nxt += ". New papers found by `run --refresh` cannot enter until then"
     elif expandable or linked1:
         phase, nxt = (f"building ({expandable} to expand, {linked1} candidates to screen)",
                       "`python -m litcompass run` again (each run resumes where the last one stopped)")

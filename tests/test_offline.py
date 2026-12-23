@@ -10,7 +10,7 @@ from litcompass import config, progress, report, rescore, study_plan
 from litcompass.relevance import Relevance
 from litcompass.run import Runner
 from litcompass.seeds import add_to_yaml, remove_from_yaml
-from litcompass.sources import Budget, normalize_doi
+from litcompass.sources import Budget, SourceError, normalize_doi
 
 REL = {"weak_cap": 3, "admit_score": 10, "admit_score_linked": 6, "admit_links_any": 5,
        "terms": {3: ["widget"], 2: ["gizmo"], 1: ["device"], -3: ["banana"]}}
@@ -172,7 +172,105 @@ def test_threads_and_render(project):
     th = [t for t in threads.summary(project) if t["cluster"] > 0]
     assert th
     threads.save(project, {th[0]["terms"]: "Widget core"})
-    rows = report.load_table(project)                      # threads.yaml is newer: table is rebuilt
+    table = project.path("exports", "core_papers.csv")     # same timestamp, as when written in the same clock tick
+    os.utime(threads.path(project), ns=(os.stat(table).st_mtime_ns,) * 2)
+    rows = report.load_table(project)                      # threads.yaml is not older: table is rebuilt
     assert any(r["cluster_name"] == "Widget core" for r in rows)
     out = render.render(project, frames=3, quiet=True, lang="it")
     assert out and os.path.getsize(out) > 0 and os.path.exists(project.path("reports", "graph3d.png"))
+
+
+# ---------- robustness ----------
+def _store(project):
+    from litcompass.store import Store
+    return Store.load(project.data_dir)
+
+
+class FailingSources(FakeSources):
+    """`references` fails for the DOIs in `bad` (all of them if None)."""
+
+    def __init__(self, bad=None):
+        super().__init__()
+        self.bad = bad
+
+    def references(self, doi):
+        if self.bad is None or doi in self.bad:
+            raise SourceError(f"HTTP 400 for {doi}")
+        return super().references(doi)
+
+
+def test_one_failing_paper_does_not_block_the_run(project):
+    from litcompass.store import MAX_ERRORS, deferred
+    for _ in range(MAX_ERRORS - 1):
+        assert Runner(project, 1, sources=FailingSources({"10.1/a1"})).run().startswith("incomplete")
+        st = _store(project)
+        assert all(n.get("expanded") for d, n in st.nodes.items() if st.is_core(d) and d != "10.1/a1")
+    # after a few runs it is set aside and the graph can be finished
+    assert Runner(project, 1, sources=FailingSources({"10.1/a1"})).run() == "saturated"
+    assert deferred(_store(project).nodes["10.1/a1"])
+    # some days later it is tried again, and a success clears the errors
+    st = _store(project)
+    st.nodes["10.1/a1"]["error_on"] = "2020-01-01"
+    st.save()
+    assert Runner(project, 1, sources=FakeSources()).run() == "saturated"
+    n = _store(project).nodes["10.1/a1"]
+    assert n["expanded"] and "errors" not in n
+
+
+def test_source_down_stops_the_run(project):
+    assert Runner(project, 1, sources=FakeSources()).run() == "saturated"
+    st = _store(project)
+    for d in st.core():
+        st.nodes[d]["expanded"] = False
+    st.save()
+    assert Runner(project, 1, sources=FailingSources()).run().startswith("error")
+    assert Runner(project, 1, sources=FakeSources()).run() == "saturated"      # and the next one recovers
+
+
+class NewPaperSources(FakeSources):
+    META = {**FakeSources.META, "10.1/new": ("Widget breakthrough", 2026, "article"),
+            "10.1/new2": ("Widget breakthrough, part two", 2026, "article"),
+            "10.1/off": ("Banana breakthrough", 2026, "article")}
+    REFS = {**FakeSources.REFS, "10.1/new": ["10.1/s1", "10.1/a1", "10.1/a2"], "10.1/new2": ["10.1/s1"],
+            "10.1/off": ["10.1/s1"]}
+
+
+def test_refresh_admits_new_papers_at_the_cap(project):
+    _set_limits(project, max_core_nodes=4)
+    assert Runner(project, 1, sources=FakeSources()).run() == "max_core_nodes"
+    before = _store(project).core()
+    Runner(project, 1, sources=NewPaperSources()).run(refresh=50, min_age_days=0)
+    st = _store(project)
+    # margin = 10% of 4, rounded up = 1: the best connected new paper enters, nothing else does
+    assert st.core() == before | {"10.1/new"} and st.nodes["10.1/new"]["expanded"]
+    assert st.nodes["10.1/new2"]["status"] == "candidate"
+    # a second refresh cannot go past the margin, and rescore keeps the graph as it is
+    Runner(project, 1, sources=NewPaperSources()).run(refresh=50, min_age_days=0)
+    assert _store(project).core() == st.core()
+    assert rescore.rescore(project) == (5, 0, 0)
+
+
+def test_rescore_keeps_papers_over_the_cap_pending(project):
+    assert Runner(project, 1, sources=FakeSources()).run() == "saturated"
+    full = _store(project).core()
+    _set_limits(project, max_core_nodes=3)
+    assert rescore.rescore(project)[0] == 3
+    st = _store(project)
+    # pending if still admissible; b2 needs two links to the graph and has lost them
+    assert {d for d in full if st.nodes[d]["status"] == "candidate"} == full - st.core() - {"10.1/b2"}
+    assert st.nodes["10.1/a4"]["status"] == "rejected"
+    _set_limits(project, max_core_nodes=100)
+    assert Runner(project, 1, sources=FakeSources()).run() == "saturated"
+    assert _store(project).core() == full
+
+
+def test_reading_list_n(project, capsys):
+    from litcompass.cli import main
+    Runner(project, 1, sources=FakeSources()).run()
+
+    def count(*args):
+        main(["-p", "demo", "reading-list", *args])
+        return capsys.readouterr().out.count("https://doi.org/")
+    assert count("--topic", "widget", "--n", "5") == 5
+    assert count("--topic", "widget") == 7            # default 15: everything but the seed
+    assert count("--n", "1") < count()

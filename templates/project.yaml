@@ -22,6 +22,7 @@ seeds: []
 # relevance filter admits nothing more ("saturated"). `python -m litcompass status` shows the admission rate per wave.
 limits:
   max_core_nodes: 3000      # size of the graph: the stop
+  refresh_margin: 0.1       # extra room over max_core_nodes, only for new papers found by `run --refresh` (0.1 = 10%)
   max_minutes: 30           # duration of one run; runs resume where the previous one stopped
   checkpoint_minutes: 5     # intermediate save
   forward_max_cited_by: 3000  # papers cited more than this (seeds excluded) are hubs: their citing papers are skipped

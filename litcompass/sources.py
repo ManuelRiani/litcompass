@@ -178,7 +178,10 @@ class Sources:
             return None
         if _nonzero(r.headers.get("x-ratelimit-cost-usd")):
             raise PaidCall("OpenAlex charged a single lookup: source suspended")
-        w = r.json()
+        try:
+            w = r.json()
+        except ValueError:
+            raise SourceError(f"invalid JSON from OpenAlex for {doi}")
         abstract = ""
         ii = w.get("abstract_inverted_index") or {}
         if ii:

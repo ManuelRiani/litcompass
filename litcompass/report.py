@@ -236,7 +236,7 @@ def load_table(project: Project) -> list[dict]:
     p = project.path("exports", "core_papers.csv")
     nodes = os.path.join(project.data_dir, "nodes.jsonl")
     inputs = [nodes, project.config_path, project.path("threads.yaml")]
-    if not os.path.exists(p) or any(os.path.exists(i) and os.path.getmtime(i) > os.path.getmtime(p) for i in inputs):
+    if not os.path.exists(p) or any(os.path.exists(i) and os.path.getmtime(i) >= os.path.getmtime(p) for i in inputs):
         build_report(project, quiet=True)
     if not os.path.exists(p):
         return []
